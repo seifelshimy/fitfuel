@@ -2,18 +2,23 @@
 // Loads the product and its reviews, holds the form state, validates it
 // and saves the review through the repository.
 
-import { useState } from 'react';
-import { reviewRepository } from '@/services/reviewService';
-import { productRepository, toUserMessage } from '@/services/productService';
-import { isValid, MAX_COMMENT_LENGTH, ReviewErrors, validateReview } from '@/utils/reviewValidation';
-import { useAsyncData } from './useAsyncData';
-
-// No login yet in Phase 1. In Phase 2 this comes from the signed-in user.
-const AUTHOR_NAME = 'You';
+import { useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { reviewRepository } from "@/services/reviewService";
+import { productRepository, toUserMessage } from "@/services/productService";
+import {
+  isValid,
+  MAX_COMMENT_LENGTH,
+  ReviewErrors,
+  validateReview,
+} from "@/utils/reviewValidation";
+import { useAsyncData } from "./useAsyncData";
 
 export function useReviewViewModel(productId: string | undefined) {
+  const { user } = useAuth();
   const product = useAsyncData(() => {
-    if (!productId) return Promise.reject(new Error('No product was selected.'));
+    if (!productId)
+      return Promise.reject(new Error("No product was selected."));
     return productRepository.getById(productId);
   }, [productId]);
 
@@ -23,7 +28,7 @@ export function useReviewViewModel(productId: string | undefined) {
   }, [productId]);
 
   const [rating, setRatingValue] = useState(0); // 0 means "no star chosen yet"
-  const [comment, setCommentValue] = useState('');
+  const [comment, setCommentValue] = useState("");
   const [errors, setErrors] = useState<ReviewErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -51,9 +56,13 @@ export function useReviewViewModel(productId: string | undefined) {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await reviewRepository.add(productId, AUTHOR_NAME, { rating, comment });
+      if (!user) throw new Error("Log in to post a review.");
+      await reviewRepository.add(productId, user.uid, user.displayName, {
+        rating,
+        comment,
+      });
       setRatingValue(0);
-      setCommentValue('');
+      setCommentValue("");
       setPosted(true);
       reviews.refresh(); // reload the list so the new review appears
     } catch (e) {

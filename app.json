@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true
     },
@@ -30,7 +30,13 @@
           "locationWhenInUsePermission": "FitFuel uses your location to pin the delivery address for your order."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#C6F432"
+        }
+      ]
     ],
     "scheme": "fitfuel",
     "experiments": {

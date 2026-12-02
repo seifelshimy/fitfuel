@@ -1,5 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '@/theme';
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { colors, fonts, spacing, typography } from "@/theme";
 
 interface Props {
   title: string;
@@ -10,11 +10,11 @@ interface Props {
 export function SectionHeader({ title, actionLabel, onAction }: Props) {
   return (
     <View style={styles.row}>
-      <Text style={typography.title} accessibilityRole="header">
+      <Text style={styles.title} accessibilityRole="header">
         {title}
       </Text>
       {actionLabel && onAction ? (
-        <Pressable onPress={onAction} hitSlop={10} accessibilityRole="link">
+        <Pressable onPress={onAction} hitSlop={12} accessibilityRole="link">
           <Text style={styles.action}>{actionLabel}</Text>
         </Pressable>
       ) : null}
@@ -24,10 +24,11 @@ export function SectionHeader({ title, actionLabel, onAction }: Props) {
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
     marginBottom: spacing.md,
   },
-  action: { fontSize: 14, fontWeight: '700', color: colors.inkSoft, textDecorationLine: 'underline' },
+  title: { ...typography.title, fontSize: 19 },
+  action: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.accent },
 });
