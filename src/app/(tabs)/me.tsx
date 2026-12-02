@@ -7,7 +7,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FormMessage } from '@/components/FormMessage';
 import { PixelCard } from '@/components/PixelCard';
+import { PrimaryButton } from '@/components/PrimaryButton';
 import { Tag } from '@/components/Tag';
 import { colors, fonts, spacing, typography } from '@/theme';
 import { haptics } from '@/utils/haptics';
@@ -25,7 +27,25 @@ export default function MeScreen() {
           Me
         </Text>
 
+        {vm.isGuest ? (
+          <PixelCard borderColor={colors.accent}>
+            <Text style={styles.playerName}>Join the game</Text>
+            <Text style={[typography.body, styles.hint]}>
+              Log in to check out, save your wishlist, track orders and get daily supplement quests.
+            </Text>
+            <View style={styles.guestButtons}>
+              <View style={styles.flex}>
+                <PrimaryButton label="Log in" onPress={() => router.push('/login')} />
+              </View>
+              <View style={styles.flex}>
+                <PrimaryButton label="Sign up" variant="secondary" onPress={() => router.push('/sign-up')} />
+              </View>
+            </View>
+          </PixelCard>
+        ) : null}
+
         {/* Player card */}
+        {!vm.isGuest ? (
         <PixelCard borderColor={colors.violet} style={styles.player}>
           <View style={styles.playerRow}>
             <View style={styles.avatar}>
@@ -35,13 +55,18 @@ export default function MeScreen() {
               <Text style={styles.playerName} numberOfLines={1}>
                 {vm.playerName}
               </Text>
-              <Tag label={`CLASS: ${vm.playerClass.toUpperCase()}`} color={colors.violet} />
+              {vm.email ? <Text style={typography.caption}>{vm.email}</Text> : null}
+              <View style={styles.tags}>
+                <Tag label={`CLASS: ${vm.playerClass.toUpperCase()}`} color={colors.violet} />
+                {vm.isAdmin ? <Tag label="STORE OWNER" color={colors.gold} /> : null}
+              </View>
             </View>
           </View>
           {!vm.hasProfile ? (
             <Text style={[typography.caption, styles.hint]}>Set up your fitness profile to unlock your class.</Text>
           ) : null}
         </PixelCard>
+        ) : null}
 
         {vm.sections.map((section) => (
           <View key={section.title} style={styles.section}>
@@ -69,6 +94,17 @@ export default function MeScreen() {
             ))}
           </View>
         ))}
+
+        {vm.signOutError ? <FormMessage text={vm.signOutError} /> : null}
+        {!vm.isGuest ? (
+          <PrimaryButton
+            label={vm.signingOut ? 'Logging out…' : 'Log out'}
+            icon="log-out-outline"
+            variant="secondary"
+            onPress={vm.logOut}
+            disabled={vm.signingOut}
+          />
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -82,7 +118,10 @@ const styles = StyleSheet.create({
   avatar: { width: 56, height: 56, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   playerText: { flex: 1, gap: spacing.xs },
   playerName: { fontFamily: fonts.pixel, fontSize: 22, color: colors.ink },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   hint: { marginTop: spacing.sm },
+  guestButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg },
+  flex: { flex: 1 },
   section: { gap: spacing.sm },
   row: {
     flexDirection: 'row',

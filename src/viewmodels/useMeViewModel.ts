@@ -1,15 +1,18 @@
 // ViewModel for the Me hub (Seif Elshimy).
 // The Me tab is the doorway to every screen that is not one of the 5 main tabs.
-// It shows the player card (name + class from the fitness profile) and live
-// counts for wishlist, active quests and orders.
+// It shows the player card (account name + class from the fitness profile), live
+// counts for wishlist, active quests and orders, and Log out. The Control room
+// row only exists for the store owner (admin role).
 
 import { Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { useFitnessProfile } from '@/context/FitnessProfileContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { getOrders } from '@/services/orderService';
 import { reminderRepository } from '@/services/reminderService';
 import { colors } from '@/theme';
+import { friendlyAuthError } from '@/utils/authValidation';
 import { classFor } from '@/utils/loot';
 import { useAsyncData } from './useAsyncData';
 import { useRefreshOnFocus } from './useRefreshOnFocus';
@@ -33,7 +36,10 @@ function plural(n: number, word: string): string {
 }
 
 export function useMeViewModel() {
+  const { user, isAdmin, signOut, status } = useAuth();
   const { profile } = useFitnessProfile();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const { wishlistIds } = useWishlist();
   const reminders = useAsyncData(() => reminderRepository.getAll(), []);
   const orders = useAsyncData(() => getOrders(), []);
@@ -100,7 +106,11 @@ export function useMeViewModel() {
         },
       ],
     },
-    {
+  ];
+
+  // Customers never see this section; the route itself is also protected.
+  if (isAdmin) {
+    sections.push({
       title: 'Store owner',
       links: [
         {
@@ -112,11 +122,28 @@ export function useMeViewModel() {
           href: '/admin',
         },
       ],
-    },
-  ];
+    });
+  }
+
+  const logOut = async () => {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      await signOut(); // the root layout sends the user back to Login
+    } catch (error) {
+      setSignOutError(friendlyAuthError(error));
+      setSigningOut(false);
+    }
+  };
 
   return {
-    playerName: profile?.fullName?.trim() || 'Player',
+    playerName: user?.displayName || profile?.fullName?.trim() || 'Player',
+    email: user?.email ?? '',
+    isGuest: status !== 'signedIn',
+    isAdmin,
+    logOut,
+    signingOut,
+    signOutError,
     playerClass: classFor(profile?.goal),
     hasProfile: profile !== null,
     sections,

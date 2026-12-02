@@ -5,12 +5,15 @@
 //   Ahmed Mohamed: Home, Search (+ Product details, stacked)
 //   Mohamed Salim: Scan tab; Fitness profile and Recommendations via Me
 //   Saif Nasr: Stack (cart) tab with item count; Orders via Me (+ Checkout, stacked)
-//   Seif Elshimy: Me hub; Wishlist, Daily quests (reminders) and Control room (admin) via Me
+//   Seif Elshimy: Me hub; Wishlist and Daily quests (reminders) via Me;
+//   Control room (admin): a 6th "Control" tab that only exists for the store owner
 
 import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { GuestHeader } from '@/components/GuestHeader';
+import { useAuth } from '@/context/AuthContext';
 import { colors, fonts } from '@/theme';
 import { haptics } from '@/utils/haptics';
 import { useCartViewModel } from '@/viewmodels/useCartViewModel';
@@ -28,11 +31,15 @@ const HIDDEN = { tabBarItemStyle: { display: 'none' as const } };
 
 export default function TabsLayout() {
   const { itemCount } = useCartViewModel();
+  const { isAdmin, status } = useAuth();
+  const signedIn = status === 'signedIn';
 
   return (
     <Tabs
       screenOptions={{
-        headerShown: false,
+        // Guests get a Log in / Sign up bar at the top of every tab.
+        headerShown: !signedIn,
+        header: () => <GuestHeader />,
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: 2 },
@@ -77,13 +84,23 @@ export default function TabsLayout() {
       />
       <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: tabIcon('person-outline', 'person') }} />
 
-      {/* Opened from the Me hub, not shown in the bar */}
-      <Tabs.Screen name="profile" options={HIDDEN} />
-      <Tabs.Screen name="recommendations" options={HIDDEN} />
-      <Tabs.Screen name="orders" options={HIDDEN} />
-      <Tabs.Screen name="wishlist" options={HIDDEN} />
-      <Tabs.Screen name="reminders" options={HIDDEN} />
-      <Tabs.Screen name="admin" options={HIDDEN} />
+      {/* Store owner only: customers never get this tab, and opening /admin sends them Home */}
+      <Tabs.Protected guard={isAdmin} redirectTo="/">
+        <Tabs.Screen
+          name="admin"
+          options={{ title: 'Control', tabBarActiveTintColor: colors.gold, tabBarIcon: tabIcon('terminal-outline', 'terminal') }}
+        />
+      </Tabs.Protected>
+
+      {/* Opened from the Me hub, not shown in the bar. Personal screens need an
+          account: a guest who opens one is sent to Login. */}
+      <Tabs.Protected guard={signedIn} redirectTo="/login">
+        <Tabs.Screen name="profile" options={HIDDEN} />
+        <Tabs.Screen name="recommendations" options={HIDDEN} />
+        <Tabs.Screen name="orders" options={HIDDEN} />
+        <Tabs.Screen name="wishlist" options={HIDDEN} />
+        <Tabs.Screen name="reminders" options={HIDDEN} />
+      </Tabs.Protected>
     </Tabs>
   );
 }
