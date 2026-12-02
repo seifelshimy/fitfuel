@@ -41,7 +41,7 @@ export function useMeViewModel() {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const { wishlistIds } = useWishlist();
-  const reminders = useAsyncData(() => reminderRepository.getAll(), []);
+  const reminders = useAsyncData(() => reminderRepository.getAll(user?.uid ?? 'guest'), [user?.uid]);
   const orders = useAsyncData(() => getOrders(), []);
 
   // Counts change on other screens, so reload them every time Me comes back into view.

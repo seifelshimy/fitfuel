@@ -30,7 +30,13 @@
           "locationWhenInUsePermission": "FitFuel uses your location to pin the delivery address for your order."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#C6F432"
+        }
+      ]
     ],
     "scheme": "fitfuel",
     "experiments": {

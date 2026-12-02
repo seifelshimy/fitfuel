@@ -1,9 +1,10 @@
-// View: Reminders screen (Seif Elshimy).
-// List of reminders with an on/off switch; one form (in a sheet) to create and edit.
+// View: Daily quests screen (Seif Elshimy). Phase 2 version of Reminders.
+// Top: the player card (streak, level, XP bar). Then today's quests with a
+// "Claim" button each, then every quest with an on/off switch. One form (in a
+// sheet) creates and edits quests. Only renders what useRemindersViewModel gives it.
 
 import { Ionicons } from '@expo/vector-icons';
 import {
-  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,89 +13,201 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Chip } from '@/components/Chip';
+import { FormField } from '@/components/FormField';
+import { PixelBar } from '@/components/PixelBar';
+import { PixelCard } from '@/components/PixelCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { SectionHeader } from '@/components/SectionHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateViews';
+import { Tag } from '@/components/Tag';
 import { formatDays, Reminder, WEEKDAYS } from '@/models/reminder';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, spacing, typography } from '@/theme';
 import { MAX_DOSE_LENGTH, MAX_NAME_LENGTH } from '@/utils/reminderValidation';
 import { RemindersViewModel, useRemindersViewModel } from '@/viewmodels/useRemindersViewModel';
 
-export default function RemindersScreen() {
+export default function DailyQuestsScreen() {
   const vm = useRemindersViewModel();
 
+  const addButton = (
+    <Pressable
+      onPress={vm.openCreate}
+      accessibilityRole="button"
+      accessibilityLabel="Add quest"
+      style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+    >
+      <Ionicons name="add" size={26} color={colors.accentInk} />
+    </Pressable>
+  );
+
   const renderBody = () => {
-    if (vm.status === 'loading') return <LoadingState message="Loading reminders…" />;
+    if (vm.status === 'loading') return <LoadingState message="Loading quests…" />;
     if (vm.status === 'error') return <ErrorState message={vm.error ?? ''} onRetry={vm.retry} />;
     if (vm.reminders.length === 0) {
       return (
         <EmptyState
-          icon="alarm-outline"
-          title="No reminders yet"
-          message="Add a reminder so you never miss a dose."
-          actionLabel="Add reminder"
+          icon="flag-outline"
+          title="No quests yet"
+          message="Add a supplement quest and earn XP every time you take it."
+          actionLabel="Add quest"
           onAction={vm.openCreate}
         />
       );
     }
     return (
-      <FlatList
-        data={vm.reminders}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
-          <ReminderRow reminder={item} onPress={() => vm.openEdit(item)} onToggle={() => vm.toggleEnabled(item)} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <PlayerCard vm={vm} />
+        <NotificationNote vm={vm} />
+
+        <SectionHeader title={`Today · ${vm.doneCount}/${vm.todayQuests.length}`} />
+        {vm.lastReward ? (
+          <Text style={styles.reward} accessibilityLiveRegion="polite">
+            {vm.lastReward}
+          </Text>
+        ) : null}
+        {vm.todayQuests.length === 0 ? (
+          <PixelCard>
+            <Text style={typography.subtitle}>Rest day</Text>
+            <Text style={typography.caption}>No quests are set for today. Your streak is safe.</Text>
+          </PixelCard>
+        ) : (
+          vm.todayQuests.map(({ reminder, done }) => (
+            <TodayQuest
+              key={reminder.id}
+              reminder={reminder}
+              done={done}
+              xp={vm.xpPerQuest}
+              onClaim={() => vm.complete(reminder)}
+            />
+          ))
         )}
-      />
+
+        <SectionHeader title={`All quests · ${vm.activeLabel}`} />
+        {vm.reminders.map((r) => (
+          <QuestRow key={r.id} reminder={r} onPress={() => vm.openEdit(r)} onToggle={() => vm.toggleEnabled(r)} />
+        ))}
+      </ScrollView>
     );
   };
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <View style={styles.header}>
-        <View style={styles.headerText}>
-          <Text style={typography.display}>Reminders</Text>
-          {vm.status === 'success' && vm.reminders.length > 0 ? (
-            <Text style={[typography.caption, styles.count]}>{vm.activeLabel}</Text>
-          ) : null}
-        </View>
-        <Pressable
-          onPress={vm.openCreate}
-          accessibilityRole="button"
-          accessibilityLabel="Add reminder"
-          style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.7 }]}
-        >
-          <Ionicons name="add" size={26} color={colors.accentInk} />
-        </Pressable>
+        <ScreenHeader title="Daily quests" subtitle="Take your stack, keep your streak" right={addButton} />
       </View>
 
-      {vm.actionError && !vm.formOpen ? <Text style={[styles.error, styles.banner]}>{vm.actionError}</Text> : null}
+      {vm.actionError && !vm.formOpen ? (
+        <View style={styles.errorBanner} accessibilityRole="alert">
+          <Ionicons name="alert-circle" size={16} color={colors.danger} />
+          <Text style={styles.errorBannerText}>{vm.actionError}</Text>
+        </View>
+      ) : null}
 
       {renderBody()}
-      <ReminderForm vm={vm} />
+      <QuestForm vm={vm} />
     </SafeAreaView>
   );
 }
 
-function ReminderRow({ reminder, onPress, onToggle }: { reminder: Reminder; onPress: () => void; onToggle: () => void }) {
+function PlayerCard({ vm }: { vm: RemindersViewModel }) {
+  const nextLevel = vm.level + 1;
+  return (
+    <PixelCard borderColor={colors.accent}>
+      <View style={styles.playerTop}>
+        <View style={styles.streak}>
+          <Ionicons name="flame" size={30} color={vm.streak > 0 ? colors.gold : colors.muted} />
+          <View>
+            <Text style={[styles.streakNumber, vm.streak === 0 && { color: colors.muted }]}>{vm.streak}</Text>
+            <Text style={styles.statLabel}>DAY STREAK</Text>
+          </View>
+        </View>
+        <View style={styles.levelBox}>
+          <Tag label={`LV ${vm.level}`} color={colors.violet} />
+          <Text style={styles.statLabel}>{vm.xp} XP</Text>
+        </View>
+      </View>
+      <PixelBar
+        value={vm.levelProgress}
+        segments={12}
+        color={colors.accent}
+        accessibilityLabel={`${vm.xpToNext} XP to level ${nextLevel}`}
+      />
+      <Text style={[typography.caption, styles.playerFoot]}>
+        {vm.xpToNext} XP to level {nextLevel} · best streak {vm.bestStreak}
+      </Text>
+    </PixelCard>
+  );
+}
+
+function NotificationNote({ vm }: { vm: RemindersViewModel }) {
+  if (vm.notifications === 'denied') {
+    return (
+      <View style={styles.note}>
+        <Ionicons name="notifications-off-outline" size={16} color={colors.warning} />
+        <Text style={styles.noteText}>
+          Quest alerts are off. Allow notifications for FitFuel in your phone's settings to get reminded.
+        </Text>
+      </View>
+    );
+  }
+  if (vm.notifications === 'unsupported') {
+    return (
+      <View style={styles.note}>
+        <Ionicons name="phone-portrait-outline" size={16} color={colors.muted} />
+        <Text style={styles.noteText}>Quest alerts only work in the phone app.</Text>
+      </View>
+    );
+  }
+  return null;
+}
+
+function TodayQuest(props: { reminder: Reminder; done: boolean; xp: number; onClaim: () => void }) {
+  const { reminder, done } = props;
+  return (
+    <PixelCard borderColor={done ? colors.success : colors.border} backgroundColor={done ? colors.successSoft : colors.surface}>
+      <View style={styles.questRow}>
+        <Text style={[styles.time, done && { color: colors.success }]}>{reminder.time}</Text>
+        <View style={styles.questBody}>
+          <Text style={[typography.subtitle, done && styles.doneText]} numberOfLines={1}>
+            {reminder.supplementName}
+          </Text>
+          <Text style={typography.caption}>{reminder.dose}</Text>
+        </View>
+        {done ? (
+          <Tag label="DONE" variant="outline" color={colors.success} />
+        ) : (
+          <Pressable
+            onPress={props.onClaim}
+            accessibilityRole="button"
+            accessibilityLabel={`I took ${reminder.supplementName}. Claim ${props.xp} XP`}
+            style={({ pressed }) => [styles.claim, pressed && styles.pressed]}
+          >
+            <Ionicons name="checkmark" size={16} color={colors.accentInk} />
+            <Text style={styles.claimText}>+{props.xp}</Text>
+          </Pressable>
+        )}
+      </View>
+    </PixelCard>
+  );
+}
+
+function QuestRow({ reminder, onPress, onToggle }: { reminder: Reminder; onPress: () => void; onToggle: () => void }) {
   return (
     <View style={[styles.row, !reminder.enabled && styles.rowOff]}>
-      {/* Tapping the left part opens the edit form. */}
+      {/* Tapping the left part opens the edit form. The switch sits beside it,
+          not inside it, so a tap on the switch only toggles it. */}
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`Edit ${reminder.supplementName} reminder at ${reminder.time}`}
-        style={({ pressed }) => [styles.rowTap, pressed && { opacity: 0.7 }]}
+        accessibilityLabel={`Edit ${reminder.supplementName} quest at ${reminder.time}`}
+        style={({ pressed }) => [styles.rowTap, pressed && styles.pressed]}
       >
-        <View style={styles.rowIcon}>
-          <Ionicons name="alarm-outline" size={22} color={colors.ink} />
-        </View>
-        <View style={styles.rowBody}>
-          <Text style={styles.rowTime}>{reminder.time}</Text>
+        <Text style={styles.time}>{reminder.time}</Text>
+        <View style={styles.questBody}>
           <Text style={typography.subtitle} numberOfLines={1}>
             {reminder.supplementName}
           </Text>
@@ -103,30 +216,27 @@ function ReminderRow({ reminder, onPress, onToggle }: { reminder: Reminder; onPr
           </Text>
         </View>
       </Pressable>
-
-      {/* The switch sits beside the tappable area, not inside it,
-          so a tap on the switch only toggles it. */}
       <Switch
         value={reminder.enabled}
         onValueChange={onToggle}
-        trackColor={{ false: colors.border, true: colors.accent }}
-        thumbColor={colors.surface}
-        accessibilityLabel={`${reminder.supplementName} reminder ${reminder.enabled ? 'on' : 'off'}`}
+        trackColor={{ false: colors.border, true: colors.accentSoft }}
+        thumbColor={reminder.enabled ? colors.accent : colors.muted}
+        accessibilityLabel={`${reminder.supplementName} quest ${reminder.enabled ? 'on' : 'off'}`}
       />
     </View>
   );
 }
 
-function ReminderForm({ vm }: { vm: RemindersViewModel }) {
+function QuestForm({ vm }: { vm: RemindersViewModel }) {
   return (
     <Modal visible={vm.formOpen} animationType="slide" transparent onRequestClose={vm.closeForm}>
       <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={StyleSheet.absoluteFill} onPress={vm.closeForm} accessibilityLabel="Close form" />
         <View style={styles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Text style={typography.title}>{vm.isEditing ? 'Edit reminder' : 'New reminder'}</Text>
+            <Text style={typography.title}>{vm.isEditing ? 'Edit quest' : 'New quest'}</Text>
 
-            <Field
+            <FormField
               label="Supplement"
               value={vm.draft.supplementName}
               onChangeText={(text) => vm.updateDraft({ supplementName: text })}
@@ -134,7 +244,7 @@ function ReminderForm({ vm }: { vm: RemindersViewModel }) {
               maxLength={MAX_NAME_LENGTH}
               error={vm.errors.supplementName}
             />
-            <Field
+            <FormField
               label="Dose"
               value={vm.draft.dose}
               onChangeText={(text) => vm.updateDraft({ dose: text })}
@@ -142,7 +252,7 @@ function ReminderForm({ vm }: { vm: RemindersViewModel }) {
               maxLength={MAX_DOSE_LENGTH}
               error={vm.errors.dose}
             />
-            <Field
+            <FormField
               label="Time (24-hour)"
               value={vm.draft.time}
               onChangeText={(text) => vm.updateDraft({ time: text })}
@@ -169,7 +279,7 @@ function ReminderForm({ vm }: { vm: RemindersViewModel }) {
 
             <View style={styles.formButtons}>
               <PrimaryButton
-                label={vm.saving ? 'Saving…' : vm.isEditing ? 'Save changes' : 'Add reminder'}
+                label={vm.saving ? 'Saving…' : vm.isEditing ? 'Save changes' : 'Add quest'}
                 onPress={vm.save}
                 variant="accent"
                 disabled={vm.saving}
@@ -180,9 +290,7 @@ function ReminderForm({ vm }: { vm: RemindersViewModel }) {
             {vm.isEditing ? (
               <Pressable onPress={vm.deleteEditing} accessibilityRole="button" style={styles.deleteButton}>
                 <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                <Text style={styles.deleteText}>
-                  {vm.confirmDelete ? 'Tap again to delete' : 'Delete reminder'}
-                </Text>
+                <Text style={styles.deleteText}>{vm.confirmDelete ? 'Tap again to delete' : 'Delete quest'}</Text>
               </Pressable>
             ) : null}
           </ScrollView>
@@ -192,104 +300,94 @@ function ReminderForm({ vm }: { vm: RemindersViewModel }) {
   );
 }
 
-function Field(props: {
-  label: string;
-  value: string;
-  onChangeText: (text: string) => void;
-  placeholder: string;
-  maxLength: number;
-  error?: string;
-  keyboardType?: 'default' | 'numbers-and-punctuation';
-}) {
-  return (
-    <View>
-      <Text style={[typography.label, styles.fieldLabel]}>{props.label}</Text>
-      <TextInput
-        value={props.value}
-        onChangeText={props.onChangeText}
-        placeholder={props.placeholder}
-        placeholderTextColor={colors.muted}
-        maxLength={props.maxLength}
-        keyboardType={props.keyboardType ?? 'default'}
-        style={[styles.input, props.error ? styles.inputError : null]}
-        accessibilityLabel={props.label}
-      />
-      {props.error ? <Text style={styles.error}>{props.error}</Text> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  headerText: { flex: 1 },
-  count: { marginTop: spacing.xs },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  pressed: { opacity: 0.7 },
   addButton: {
     width: 44,
     height: 44,
-    borderRadius: radius.pill,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  banner: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md },
+  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl * 2, gap: spacing.md },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerSoft,
+  },
+  errorBannerText: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.ink },
+
+  playerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
+  streak: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  streakNumber: { fontFamily: fonts.pixel, fontSize: 30, lineHeight: 32, color: colors.gold },
+  statLabel: { fontFamily: fonts.monoBold, fontSize: 10, color: colors.muted, marginTop: 2 },
+  levelBox: { alignItems: 'flex-end', gap: spacing.xs },
+  playerFoot: { marginTop: spacing.sm },
+
+  note: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  noteText: { flex: 1, fontFamily: fonts.body, fontSize: 13, color: colors.inkSoft },
+  reward: { fontFamily: fonts.pixel, fontSize: 16, color: colors.accent },
+
+  questRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  questBody: { flex: 1, gap: 2 },
+  time: { fontFamily: fonts.monoBold, fontSize: 16, color: colors.ink, minWidth: 52 },
+  doneText: { color: colors.inkSoft, textDecorationLine: 'line-through' },
+  claim: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.accent,
+  },
+  claimText: { fontFamily: fonts.pixel, fontSize: 15, color: colors.accentInk },
+
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.border,
-    padding: spacing.lg,
+    padding: spacing.md,
   },
-  rowOff: { opacity: 0.55 },
+  rowOff: { opacity: 0.5 },
   rowTap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  rowIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowBody: { flex: 1, gap: 2 },
-  rowTime: { fontSize: 22, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
+    borderTopWidth: 2,
+    borderTopColor: colors.accent,
     padding: spacing.lg,
     maxHeight: '90%',
   },
   fieldLabel: { marginTop: spacing.lg, marginBottom: spacing.sm },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    fontSize: 15,
-    color: colors.ink,
-    backgroundColor: colors.background,
-  },
-  inputError: { borderColor: colors.danger },
   days: { flexDirection: 'row', flexWrap: 'wrap' },
-  error: { color: colors.danger, fontSize: 13, fontWeight: '600', marginTop: spacing.xs },
+  error: { fontFamily: fonts.bodyMedium, color: colors.danger, fontSize: 13, marginTop: spacing.xs },
   formButtons: { gap: spacing.sm, marginTop: spacing.xl },
   deleteButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
+    minHeight: 48,
     paddingVertical: spacing.lg,
   },
-  deleteText: { color: colors.danger, fontWeight: '700', fontSize: 14 },
+  deleteText: { fontFamily: fonts.bodyBold, color: colors.danger, fontSize: 14 },
 });

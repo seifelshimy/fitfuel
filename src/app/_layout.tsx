@@ -6,9 +6,11 @@
 // until they are ready, so text never flashes in the wrong font. Then the animated
 // LoadingScreen plays on top while the screens, their data and the saved login
 // load underneath.
+// Daily quests: tapping a quest notification opens the quests screen, also when
+// the tap is what started the app (a guest is sent to Login first by the guard).
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { SplashScreen, Stack } from 'expo-router';
+import { Href, router, SplashScreen, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -17,10 +19,12 @@ import { CartProvider } from '@/context/CartContext';
 import { FitnessProfileProvider } from '@/context/FitnessProfileContext';
 import { WishlistProvider } from '@/context/WishlistContext';
 import { LoadingScreen } from '@/components/LoadingScreen';
+import { configureNotifications, onQuestNotificationTap } from '@/services/notificationService';
 import { colors, fonts } from '@/theme';
 
 // Keep the native splash visible until we hide it ourselves.
 SplashScreen.preventAutoHideAsync();
+configureNotifications();
 
 function AppNavigator() {
   const { status } = useAuth();
@@ -31,6 +35,12 @@ function AppNavigator() {
   const [introDone, setIntroDone] = useState(false);
   const finishIntro = useCallback(() => setIntroDone(true), []);
   const showIntro = !introDone || status === 'loading';
+
+  // Wait until the saved login is known, so the guard can decide where a tap goes.
+  useEffect(() => {
+    if (status === 'loading') return;
+    return onQuestNotificationTap((url) => router.push(url as Href));
+  }, [status]);
 
   return (
     <>
