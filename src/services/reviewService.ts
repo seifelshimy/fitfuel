@@ -1,70 +1,60 @@
-// Model layer (Seif Elshimy): the only place that knows where reviews come from.
-// Phase 1 keeps reviews in memory with a short delay so loading states are visible.
-// Phase 2: replace MockReviewRepository with a Firestore version that implements
-// the same ReviewRepository interface. No screen has to change.
+// Model layer (Seif Elshimy): the only place that knows where reviews are stored.
+// Phase 2: Firestore. One review per user per product: the document id is
+// productId_uid, so posting again updates your old review (the rules enforce this).
 
-import { Review, ReviewDraft } from '@/models/review';
+import {
+  collection,
+  doc,
+  getDocs,
+  query,
+  setDoc,
+  where,
+} from "firebase/firestore";
+import { Review, ReviewDraft } from "@/models/review";
+import { getDb } from "@/services/firebase";
 
 export interface ReviewRepository {
   getByProduct(productId: string): Promise<Review[]>;
-  add(productId: string, authorName: string, draft: ReviewDraft): Promise<Review>;
+  add(
+    productId: string,
+    userId: string,
+    authorName: string,
+    draft: ReviewDraft,
+  ): Promise<Review>;
 }
 
-const NETWORK_DELAY_MS = 500;
-
-function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-// A few starting reviews so the screen is not empty in the demo.
-const mockReviews: Review[] = [
-  {
-    id: 'r1',
-    productId: 'p1',
-    authorName: 'Omar K.',
-    rating: 5,
-    comment: 'Mixes well and tastes great with milk. No stomach issues.',
-    createdAt: '2026-10-20T18:30:00Z',
-  },
-  {
-    id: 'r2',
-    productId: 'p1',
-    authorName: 'Nour A.',
-    rating: 4,
-    comment: 'Good protein per scoop, but the price went up recently.',
-    createdAt: '2026-10-22T09:15:00Z',
-  },
-  {
-    id: 'r3',
-    productId: 'p2',
-    authorName: 'Youssef M.',
-    rating: 4,
-    comment: 'Helped me gain weight. Very filling, so I split the serving.',
-    createdAt: '2026-10-24T14:00:00Z',
-  },
-];
-
-class MockReviewRepository implements ReviewRepository {
+class FirestoreReviewRepository implements ReviewRepository {
   async getByProduct(productId: string): Promise<Review[]> {
-    await wait(NETWORK_DELAY_MS);
-    return mockReviews
-      .filter((r) => r.productId === productId)
+    const snap = await getDocs(
+      query(
+        collection(getDb(), "reviews"),
+        where("productId", "==", productId),
+      ),
+    );
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<Review, "id">) }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)); // newest first
   }
 
-  async add(productId: string, authorName: string, draft: ReviewDraft): Promise<Review> {
-    await wait(NETWORK_DELAY_MS);
-    const review: Review = {
-      id: `r${Date.now()}`,
+  async add(
+    productId: string,
+    userId: string,
+    authorName: string,
+    draft: ReviewDraft,
+  ): Promise<Review> {
+    const id = `${productId}_${userId}`;
+    const data = {
       productId,
+      userId,
       authorName,
       rating: draft.rating,
       comment: draft.comment.trim(),
       createdAt: new Date().toISOString(),
     };
-    mockReviews.push(review);
-    return review;
+    await setDoc(doc(getDb(), "reviews", id), data);
+    return { id, ...data };
   }
 }
 
-export const reviewRepository: ReviewRepository = new MockReviewRepository();
+export const reviewRepository: ReviewRepository =
+  new FirestoreReviewRepository();
