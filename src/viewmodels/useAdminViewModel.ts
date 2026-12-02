@@ -1,13 +1,17 @@
-// ViewModel for the Admin panel (Seif Elshimy).
-// Two sections (products and orders), one form to add and edit products
-// (including nutrition facts), delete with confirmation, and the stock /
-// order status updates.
+// ViewModel for the Control room (Seif Elshimy), the store owner's admin area.
+// Four tabs: Products (add / edit / delete with nutrition facts, sold out /
+// restock), Orders (every customer's orders, change status), Stock (units per
+// product, low stock first) and Tools (today's stats and the demo switch).
+// Everything is saved in Cloud Firestore through adminRepository.
 
-import { useState } from 'react';
-import { AdminOrder, OrderStatus } from '@/models/admin';
+import { useMemo, useState } from 'react';
+import { AdminOrder, ControlTab, OrderStatus } from '@/models/admin';
 import { Product } from '@/models/product';
 import { adminRepository } from '@/services/adminService';
-import { productRepository, toUserMessage } from '@/services/productService';
+import { setSimulateNetworkErrors } from '@/services/productService';
+import { friendlyAuthError } from '@/utils/authValidation';
+import { haptics } from '@/utils/haptics';
+import { clampStock, controlStats, LOW_STOCK_LIMIT, stockLevel, validateStockCount } from '@/utils/stock';
 import {
   EMPTY_PRODUCT_DRAFT,
   hasProductErrors,
@@ -19,13 +23,26 @@ import {
 import { useAsyncData } from './useAsyncData';
 import { useRefreshOnFocus } from './useRefreshOnFocus';
 
-export type AdminSection = 'products' | 'orders';
+export type AdminSection = ControlTab;
+
+// Firestore and validation errors become one plain sentence for the owner.
+const toUserMessage = (error: unknown) =>
+  error instanceof Error && !('code' in error) && error.message ? error.message : friendlyAuthError(error);
 
 export function useAdminViewModel() {
   const [section, setSection] = useState<AdminSection>('products');
-  const products = useAsyncData(() => productRepository.getAll(), []);
+  const products = useAsyncData(() => adminRepository.getProducts(), []);
   const orders = useAsyncData(() => adminRepository.getOrders(), []);
-  useRefreshOnFocus(products.refresh); // stock may change on other screens later
+  useRefreshOnFocus(products.refresh);
+  useRefreshOnFocus(orders.refresh); // new customer orders arrive while the tab is open
+
+  // Stock tab: the row being typed into, its text and its error.
+  const [stockEditId, setStockEditId] = useState<string | null>(null);
+  const [stockText, setStockText] = useState('');
+  const [stockError, setStockError] = useState<string | null>(null);
+
+  // Tools tab: the demo switch makes the shop screens show their error states.
+  const [simulateErrors, setSimulateErrorsState] = useState(false);
 
   const [busyId, setBusyId] = useState<string | null>(null); // the row being updated
   const [actionError, setActionError] = useState<string | null>(null);
@@ -43,8 +60,10 @@ export function useAdminViewModel() {
     setActionError(null);
     try {
       await work();
+      haptics.success();
       reload();
     } catch (e) {
+      haptics.error();
       setActionError(toUserMessage(e));
     } finally {
       setBusyId(null);
@@ -53,6 +72,44 @@ export function useAdminViewModel() {
 
   const toggleStock = (p: Product) =>
     runAction(p.id, () => adminRepository.setInStock(p.id, !p.inStock), products.refresh);
+
+  // Stock: + / − buttons change by one; typing a number saves on "Save".
+  const changeStock = (p: Product, delta: number) => {
+    const next = clampStock((p.stockCount ?? 0) + delta);
+    if (next === (p.stockCount ?? 0)) return;
+    runAction(p.id, () => adminRepository.setStockCount(p.id, next), products.refresh);
+  };
+
+  const startStockEdit = (p: Product) => {
+    setStockEditId(p.id);
+    setStockText(String(p.stockCount ?? 0));
+    setStockError(null);
+  };
+
+  const cancelStockEdit = () => {
+    setStockEditId(null);
+    setStockError(null);
+  };
+
+  const saveStockEdit = () => {
+    if (!stockEditId) return;
+    const error = validateStockCount(stockText);
+    if (error) {
+      haptics.error();
+      setStockError(error);
+      return;
+    }
+    const id = stockEditId;
+    setStockEditId(null);
+    runAction(id, () => adminRepository.setStockCount(id, Number(stockText.trim())), products.refresh);
+  };
+
+  const toggleSimulateErrors = () => {
+    const next = !simulateErrors;
+    setSimulateNetworkErrors(next);
+    setSimulateErrorsState(next);
+    haptics.select();
+  };
 
   const setOrderStatus = (o: AdminOrder, status: OrderStatus) => {
     if (o.status === status) return; // nothing to change
@@ -144,8 +201,10 @@ export function useAdminViewModel() {
       if (editingId) await adminRepository.updateProduct(editingId, input);
       else await adminRepository.addProduct(input);
       setFormOpen(false);
+      haptics.success();
       products.refresh();
     } catch (e) {
+      haptics.error();
       setActionError(toUserMessage(e));
     } finally {
       setSaving(false);
@@ -173,8 +232,22 @@ export function useAdminViewModel() {
     }
   };
 
-  const productList = products.data ?? [];
-  const orderList = orders.data ?? [];
+  const productList = useMemo(() => products.data ?? [], [products.data]);
+  const orderList = useMemo(() => orders.data ?? [], [orders.data]);
+  const stats = useMemo(() => controlStats(productList, orderList), [productList, orderList]);
+
+  // Stock tab: sold out first, then low stock, then the rest by fewest units.
+  const levelRank = { out: 0, low: 1, ok: 2 } as const;
+  const stockList = useMemo(
+    () =>
+      [...productList].sort(
+        (a, b) =>
+          levelRank[stockLevel(a.stockCount, a.inStock)] - levelRank[stockLevel(b.stockCount, b.inStock)] ||
+          (a.stockCount ?? 0) - (b.stockCount ?? 0),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [productList],
+  );
 
   return {
     section,
@@ -186,14 +259,32 @@ export function useAdminViewModel() {
     productsError: products.error,
     retryProducts: products.reload,
     products: productList,
-    soldOutCount: productList.filter((p) => !p.inStock).length,
+    soldOutCount: stats.soldOut,
     toggleStock,
+
+    stats,
+    lowStockLimit: LOW_STOCK_LIMIT,
+    stockList,
+    changeStock,
+    stockEditId,
+    stockText,
+    setStockText: (t: string) => {
+      setStockText(t.replace(/[^\d]/g, '').slice(0, 4));
+      setStockError(null);
+    },
+    stockError,
+    startStockEdit,
+    cancelStockEdit,
+    saveStockEdit,
+
+    simulateErrors,
+    toggleSimulateErrors,
 
     ordersStatus: orders.status,
     ordersError: orders.error,
     retryOrders: orders.reload,
     orders: orderList,
-    openOrderCount: orderList.filter((o) => o.status !== 'delivered' && o.status !== 'cancelled').length,
+    openOrderCount: stats.openOrders,
     setOrderStatus,
 
     formOpen,
@@ -212,4 +303,4 @@ export function useAdminViewModel() {
   };
 }
 
-export type AdminViewModel = ReturnType<typeof useAdminViewModel>;
+export type AdminViewModel = ReturnType<typeof useAdminViewModel>;
