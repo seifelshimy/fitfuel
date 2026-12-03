@@ -13,7 +13,7 @@ import { productRepository } from '@/services/productService';
 import { reminderRepository } from '@/services/reminderService';
 import { haptics } from '@/utils/haptics';
 import { classFor } from '@/utils/loot';
-import { EMPTY_PROGRESS, levelFor, QuestProgress } from '@/utils/quests';
+import { currentStreak, EMPTY_PROGRESS, levelFor, QuestProgress } from '@/utils/quests';
 import { greetingFor, matchesBuild, maxQuantityFor, proteinFuel, stockBadge, tickerItems } from '@/utils/shopLabels';
 import { useAsyncData } from './useAsyncData';
 import { useRefreshOnFocus } from './useRefreshOnFocus';
@@ -125,7 +125,8 @@ export function useHomeViewModel() {
     isGuest,
     hasProfile: !!profile,
     greeting: `${greetingFor(now)}, ${user?.displayName?.split(' ')[0] || 'player'}`,
-    badge: `${classFor(profile?.goal).toUpperCase()} · LV ${levelFor(quests.progress.xp).level}`,
+    // Edited by Seif Elshimy (Phase 2): the badge also shows the Daily quests day streak.
+    badge: `${classFor(profile?.goal).toUpperCase()} · LV ${levelFor(quests.progress.xp).level} · 🔥 ${currentStreak(quests.progress, now)}`,
     cartCount: itemCount,
     ticker,
     fuel,

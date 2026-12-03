@@ -18,6 +18,8 @@ export interface QuestProgress {
   lastClearedDay: string | null;
   /** Quests finished today. `day` lets us forget yesterday's ticks. */
   doneToday: { day: string; ids: string[] };
+  /** Best streak before today's clear, so an undo can put it back. */
+  bestBeforeToday?: number;
 }
 
 export const EMPTY_PROGRESS: QuestProgress = {
@@ -87,14 +89,59 @@ export function completeQuest(progress: QuestProgress, reminders: Reminder[], id
 
   // All of today's quests done for the first time today: streak + bonus.
   const allDone = due.every((r) => ids.includes(r.id));
+  let bestBeforeToday = progress.bestBeforeToday;
   if (allDone && lastClearedDay !== today) {
+    bestBeforeToday = bestStreak;
     streak = lastClearedDay === yesterdayKey(now) ? streak + 1 : 1;
     bestStreak = Math.max(bestStreak, streak);
     lastClearedDay = today;
     xp += DAY_CLEAR_BONUS;
   }
 
-  return { xp, streak, bestStreak, lastClearedDay, doneToday: { day: today, ids } };
+  return { xp, streak, bestStreak, lastClearedDay, doneToday: { day: today, ids }, bestBeforeToday };
+}
+
+/**
+ * Undo a quest claimed today (pressed by mistake, or the quest was deleted).
+ * Takes back its XP. If that quest had cleared the day, the day-clear bonus and
+ * today's streak point are taken back too. A quest not done today changes nothing.
+ */
+export function undoQuest(progress: QuestProgress, id: string, now: Date): QuestProgress {
+  const today = dayKey(now);
+  const done = doneIdsToday(progress, now);
+  if (!done.includes(id)) return progress;
+
+  let { xp, streak, bestStreak, lastClearedDay } = progress;
+  xp = Math.max(0, xp - XP_PER_QUEST);
+
+  if (lastClearedDay === today) {
+    xp = Math.max(0, xp - DAY_CLEAR_BONUS);
+    streak = Math.max(0, streak - 1);
+    // A streak still above 0 means the day before today was cleared (that is yesterday).
+    lastClearedDay = streak > 0 ? yesterdayKey(now) : null;
+    bestStreak = progress.bestBeforeToday ?? bestStreak;
+  }
+
+  return {
+    xp,
+    streak,
+    bestStreak,
+    lastClearedDay,
+    doneToday: { day: today, ids: done.filter((x) => x !== id) },
+    bestBeforeToday: progress.bestBeforeToday,
+  };
+}
+
+/**
+ * Keeps today's claims honest after the quest list changes. A quest claimed today
+ * that is no longer due today (deleted, paused, or today unticked) is undone, so
+ * its XP and today's streak point never stay without a quest to explain them.
+ */
+export function reconcileToday(progress: QuestProgress, reminders: Reminder[], now: Date): QuestProgress {
+  const dueIds = questsForDay(reminders, now).map((r) => r.id);
+  return doneIdsToday(progress, now)
+    .filter((id) => !dueIds.includes(id))
+    .reduce((p, id) => undoQuest(p, id, now), progress);
 }
 
 /** Level 1 starts at 0 XP; every XP_PER_LEVEL XP is one more level. */

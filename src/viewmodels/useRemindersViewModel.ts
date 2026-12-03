@@ -19,13 +19,17 @@ import {
   levelFor,
   QuestProgress,
   questsForDay,
+  reconcileToday,
+  weekdayOf,
+  undoQuest,
   XP_PER_QUEST,
   XP_PER_LEVEL,
 } from '@/utils/quests';
 import { hasErrors, ReminderErrors, validateReminder } from '@/utils/reminderValidation';
 import { useAsyncData } from './useAsyncData';
 
-const EMPTY_DRAFT: ReminderDraft = { supplementName: '', dose: '', time: '', days: [] };
+// New quests start on every day, so they show in Today straight away; untick days to change that.
+const EMPTY_DRAFT: ReminderDraft = { supplementName: '', dose: '', time: '', days: WEEKDAYS.map((w) => w.id) };
 
 export function useRemindersViewModel() {
   // The screen is login-only, so uid is always set here; 'guest' is just a safe fallback.
@@ -46,6 +50,10 @@ export function useRemindersViewModel() {
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  // 'streak' = a quest for today (only today ticked), 'quest' = a regular quest (every day).
+  const [createKind, setCreateKind] = useState<'streak' | 'quest'>('quest');
 
   useEffect(() => {
     reminderRepository.getProgress(uid).then(setProgress, () => setProgress(EMPTY_PROGRESS));
@@ -56,6 +64,33 @@ export function useRemindersViewModel() {
     if (list.status !== 'success') return;
     syncQuestNotifications(reminders).then(setNotifications, () => setNotifications('denied'));
   }, [list.status, reminders]);
+
+  // When the list changes (edit, pause, delete), take back claims that are no longer due today.
+  useEffect(() => {
+    if (list.status !== 'success') return;
+    const fixed = reconcileToday(progress, reminders, new Date());
+    if (fixed === progress) return;
+    setProgress(fixed);
+    setLastReward(null);
+    reminderRepository.saveProgress(uid, fixed).catch((e) => setActionError(toUserMessage(e)));
+  }, [list.status, reminders, progress, uid]);
+
+  // Start again from 0 XP and no streak (first tap asks, second tap resets).
+  const resetProgress = async () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setConfirmReset(false);
+    setProgress(EMPTY_PROGRESS);
+    setLastReward(null);
+    haptics.select();
+    try {
+      await reminderRepository.saveProgress(uid, EMPTY_PROGRESS);
+    } catch (e) {
+      setActionError(toUserMessage(e));
+    }
+  };
 
   // ---------- Today ----------
   const now = new Date();
@@ -82,6 +117,23 @@ export function useRemindersViewModel() {
     [progress, reminders, uid],
   );
 
+  // Undo a claim made today (the button on a DONE quest).
+  const undo = useCallback(
+    async (r: Reminder) => {
+      const next = undoQuest(progress, r.id, new Date());
+      if (next === progress) return;
+      setProgress(next);
+      setLastReward(`Undone: -${XP_PER_QUEST} XP`);
+      haptics.select();
+      try {
+        await reminderRepository.saveProgress(uid, next);
+      } catch (e) {
+        setActionError(toUserMessage(e));
+      }
+    },
+    [progress, uid],
+  );
+
   // ---------- Create / edit form ----------
   const resetForm = (id: string | null, values: ReminderDraft) => {
     setEditingId(id);
@@ -92,7 +144,21 @@ export function useRemindersViewModel() {
     setFormOpen(true);
   };
 
-  const openCreate = () => resetForm(null, EMPTY_DRAFT);
+  const openCreate = () => {
+    setCreateKind('quest');
+    setAddMenuOpen(false);
+    resetForm(null, EMPTY_DRAFT);
+  };
+  // "Add streak": starts on today only, so it shows in Today at once.
+  const openCreateStreak = () => {
+    setCreateKind('streak');
+    setAddMenuOpen(false);
+    resetForm(null, { ...EMPTY_DRAFT, days: [weekdayOf(new Date())] });
+  };
+  const toggleAddMenu = () => {
+    haptics.tap();
+    setAddMenuOpen((open) => !open);
+  };
   const openEdit = (r: Reminder) =>
     resetForm(r.id, { supplementName: r.supplementName, dose: r.dose, time: r.time, days: r.days });
   const closeForm = () => setFormOpen(false);
@@ -167,6 +233,12 @@ export function useRemindersViewModel() {
     }
     const id = editingId;
     setFormOpen(false);
+    // A quest claimed today takes its XP (and today's streak, if it cleared the day) with it.
+    const next = undoQuest(progress, id, new Date());
+    if (next !== progress) {
+      setProgress(next);
+      reminderRepository.saveProgress(uid, next).catch((e) => setActionError(toUserMessage(e)));
+    }
     runAction(() => reminderRepository.remove(uid, id));
   };
 
@@ -185,6 +257,9 @@ export function useRemindersViewModel() {
     todayQuests,
     doneCount,
     complete,
+    undo,
+    resetProgress,
+    confirmReset,
     lastReward,
     streak: currentStreak(progress, now),
     bestStreak: progress.bestStreak,
@@ -198,7 +273,11 @@ export function useRemindersViewModel() {
     // Form
     formOpen,
     isEditing: editingId !== null,
+    createKind,
     openCreate,
+    openCreateStreak,
+    addMenuOpen,
+    toggleAddMenu,
     openEdit,
     closeForm,
     draft,
