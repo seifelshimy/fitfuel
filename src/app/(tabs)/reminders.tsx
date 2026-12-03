@@ -1,7 +1,9 @@
 // View: Daily quests screen (Seif Elshimy). Phase 2 version of Reminders.
 // Top: the player card (streak, level, XP bar). Then today's quests with a
 // "Claim" button each, then every quest with an on/off switch. One form (in a
-// sheet) creates and edits quests. Only renders what useRemindersViewModel gives it.
+// sheet) creates and edits quests. The streak card says how the streak grows, and
+// both lists have a visible Add button; every quest has an edit (pencil) button.
+// Only renders what useRemindersViewModel gives it.
 
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -35,12 +37,13 @@ export default function DailyQuestsScreen() {
 
   const addButton = (
     <Pressable
-      onPress={vm.openCreate}
+      onPress={vm.toggleAddMenu}
       accessibilityRole="button"
-      accessibilityLabel="Add quest"
+      accessibilityLabel="Add a streak or a quest"
+      accessibilityState={{ expanded: vm.addMenuOpen }}
       style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
     >
-      <Ionicons name="add" size={26} color={colors.accentInk} />
+      <Ionicons name={vm.addMenuOpen ? 'close' : 'add'} size={26} color={colors.accentInk} />
     </Pressable>
   );
 
@@ -63,7 +66,11 @@ export default function DailyQuestsScreen() {
         <PlayerCard vm={vm} />
         <NotificationNote vm={vm} />
 
-        <SectionHeader title={`Today · ${vm.doneCount}/${vm.todayQuests.length}`} />
+        <SectionHeader
+          title={`Today · ${vm.doneCount}/${vm.todayQuests.length}`}
+          actionLabel="+ Add streak"
+          onAction={vm.openCreateStreak}
+        />
         {vm.lastReward ? (
           <Text style={styles.reward} accessibilityLiveRegion="polite">
             {vm.lastReward}
@@ -82,14 +89,24 @@ export default function DailyQuestsScreen() {
               done={done}
               xp={vm.xpPerQuest}
               onClaim={() => vm.complete(reminder)}
+              onUndo={() => vm.undo(reminder)}
+              onEdit={() => vm.openEdit(reminder)}
             />
           ))
         )}
 
-        <SectionHeader title={`All quests · ${vm.activeLabel}`} />
+        <SectionHeader title={`All quests · ${vm.activeLabel}`} actionLabel="+ Add quest" onAction={vm.openCreate} />
+        <Text style={typography.caption}>Tap a quest or its pencil to edit or delete it. Use the switch to pause it.</Text>
         {vm.reminders.map((r) => (
           <QuestRow key={r.id} reminder={r} onPress={() => vm.openEdit(r)} onToggle={() => vm.toggleEnabled(r)} />
         ))}
+
+        <Pressable onPress={vm.resetProgress} accessibilityRole="button" style={styles.deleteButton}>
+          <Ionicons name="refresh" size={16} color={colors.danger} />
+          <Text style={styles.deleteText}>
+            {vm.confirmReset ? 'Tap again to reset XP and streak to 0' : 'Reset XP and streak'}
+          </Text>
+        </Pressable>
       </ScrollView>
     );
   };
@@ -99,6 +116,25 @@ export default function DailyQuestsScreen() {
       <View style={styles.header}>
         <ScreenHeader title="Daily quests" subtitle="Take your stack, keep your streak" right={addButton} />
       </View>
+
+      {vm.addMenuOpen ? (
+        <View style={styles.addMenu}>
+          <AddChoice
+            icon="flame"
+            color={colors.gold}
+            title="Add streak"
+            text="A quest for today. Claim it to keep your streak going."
+            onPress={vm.openCreateStreak}
+          />
+          <AddChoice
+            icon="flag"
+            color={colors.accent}
+            title="Add quest"
+            text="A supplement quest that repeats on the days you pick."
+            onPress={vm.openCreate}
+          />
+        </View>
+      ) : null}
 
       {vm.actionError && !vm.formOpen ? (
         <View style={styles.errorBanner} accessibilityRole="alert">
@@ -110,6 +146,24 @@ export default function DailyQuestsScreen() {
       {renderBody()}
       <QuestForm vm={vm} />
     </SafeAreaView>
+  );
+}
+
+function AddChoice(props: { icon: 'flame' | 'flag'; color: string; title: string; text: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={props.onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${props.title}. ${props.text}`}
+      style={({ pressed }) => [styles.addChoice, pressed && styles.pressed]}
+    >
+      <Ionicons name={props.icon} size={22} color={props.color} />
+      <View style={styles.questBody}>
+        <Text style={typography.subtitle}>{props.title}</Text>
+        <Text style={typography.caption}>{props.text}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+    </Pressable>
   );
 }
 
@@ -130,14 +184,23 @@ function PlayerCard({ vm }: { vm: RemindersViewModel }) {
           <Text style={styles.statLabel}>{vm.xp} XP</Text>
         </View>
       </View>
+      {/* Today's progress: one segment per quest due today, full when all are claimed */}
+      <Text style={[styles.statLabel, styles.todayLabel]}>
+        TODAY {vm.doneCount}/{vm.todayQuests.length}
+        {vm.todayQuests.length > 0 && vm.doneCount === vm.todayQuests.length ? ' · DAY CLEARED' : ''}
+      </Text>
       <PixelBar
-        value={vm.levelProgress}
-        segments={12}
+        value={vm.todayQuests.length > 0 ? vm.doneCount / vm.todayQuests.length : 0}
+        segments={Math.min(Math.max(vm.todayQuests.length, 1), 12)}
         color={colors.accent}
-        accessibilityLabel={`${vm.xpToNext} XP to level ${nextLevel}`}
+        accessibilityLabel={`${vm.doneCount} of ${vm.todayQuests.length} of today's quests done`}
       />
       <Text style={[typography.caption, styles.playerFoot]}>
         {vm.xpToNext} XP to level {nextLevel} · best streak {vm.bestStreak}
+      </Text>
+      <Text style={[typography.caption, styles.playerFoot]}>
+        Claim all of today's quests to grow your streak and get a +25 XP bonus. Your quests are the
+        supplements below: add, edit or pause them there.
       </Text>
     </PixelCard>
   );
@@ -165,20 +228,40 @@ function NotificationNote({ vm }: { vm: RemindersViewModel }) {
   return null;
 }
 
-function TodayQuest(props: { reminder: Reminder; done: boolean; xp: number; onClaim: () => void }) {
+function TodayQuest(props: {
+  reminder: Reminder;
+  done: boolean;
+  xp: number;
+  onClaim: () => void;
+  onUndo: () => void;
+  onEdit: () => void;
+}) {
   const { reminder, done } = props;
   return (
     <PixelCard borderColor={done ? colors.success : colors.border} backgroundColor={done ? colors.successSoft : colors.surface}>
       <View style={styles.questRow}>
         <Text style={[styles.time, done && { color: colors.success }]}>{reminder.time}</Text>
-        <View style={styles.questBody}>
+        <Pressable
+          onPress={props.onEdit}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${reminder.supplementName} quest`}
+          style={styles.questBody}
+        >
           <Text style={[typography.subtitle, done && styles.doneText]} numberOfLines={1}>
             {reminder.supplementName}
           </Text>
           <Text style={typography.caption}>{reminder.dose}</Text>
-        </View>
+        </Pressable>
         {done ? (
-          <Tag label="DONE" variant="outline" color={colors.success} />
+          <Pressable
+            onPress={props.onUndo}
+            accessibilityRole="button"
+            accessibilityLabel={`Undo ${reminder.supplementName}, take back ${props.xp} XP`}
+            style={({ pressed }) => [styles.undo, pressed && styles.pressed]}
+          >
+            <Ionicons name="arrow-undo" size={14} color={colors.success} />
+            <Text style={styles.undoText}>UNDO</Text>
+          </Pressable>
         ) : (
           <Pressable
             onPress={props.onClaim}
@@ -216,6 +299,15 @@ function QuestRow({ reminder, onPress, onToggle }: { reminder: Reminder; onPress
           </Text>
         </View>
       </Pressable>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${reminder.supplementName} quest`}
+        hitSlop={8}
+        style={({ pressed }) => [styles.editButton, pressed && styles.pressed]}
+      >
+        <Ionicons name="create-outline" size={20} color={colors.ink} />
+      </Pressable>
       <Switch
         value={reminder.enabled}
         onValueChange={onToggle}
@@ -234,7 +326,16 @@ function QuestForm({ vm }: { vm: RemindersViewModel }) {
         <Pressable style={StyleSheet.absoluteFill} onPress={vm.closeForm} accessibilityLabel="Close form" />
         <View style={styles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Text style={typography.title}>{vm.isEditing ? 'Edit quest' : 'New quest'}</Text>
+            <Text style={typography.title}>
+              {vm.isEditing ? 'Edit quest' : vm.createKind === 'streak' ? 'New streak' : 'New quest'}
+            </Text>
+            {!vm.isEditing ? (
+              <Text style={[typography.caption, styles.formHint]}>
+                {vm.createKind === 'streak'
+                  ? 'Starts today, so it shows in Today. Tick more days to repeat it.'
+                  : 'Repeats on every day ticked below. Untick the days you want off.'}
+              </Text>
+            ) : null}
 
             <FormField
               label="Supplement"
@@ -279,7 +380,7 @@ function QuestForm({ vm }: { vm: RemindersViewModel }) {
 
             <View style={styles.formButtons}>
               <PrimaryButton
-                label={vm.saving ? 'Saving…' : vm.isEditing ? 'Save changes' : 'Add quest'}
+                label={vm.saving ? 'Saving…' : vm.isEditing ? 'Save changes' : vm.createKind === 'streak' ? 'Add streak' : 'Add quest'}
                 onPress={vm.save}
                 variant="accent"
                 disabled={vm.saving}
@@ -355,6 +456,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     backgroundColor: colors.accent,
   },
+  undo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderWidth: 2,
+    borderColor: colors.success,
+  },
+  undoText: { fontFamily: fonts.monoBold, fontSize: 12, color: colors.success },
   claimText: { fontFamily: fonts.pixel, fontSize: 15, color: colors.accentInk },
 
   row: {
@@ -367,6 +478,11 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   rowOff: { opacity: 0.5 },
+  addMenu: { marginHorizontal: spacing.lg, marginBottom: spacing.md, borderWidth: 2, borderColor: colors.accent, backgroundColor: colors.surface },
+  addChoice: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, minHeight: 56 },
+  formHint: { marginTop: spacing.xs },
+  todayLabel: { marginBottom: spacing.xs },
+  editButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.border },
   rowTap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },

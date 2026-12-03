@@ -1,13 +1,15 @@
 // View: Me hub (Seif Elshimy).
 // The 5th tab. Opens every screen that is not a main tab: fitness profile,
 // recommendations, daily quests, wishlist, orders and the Control room.
-// Only renders what useMeViewModel gives it.
+// The player card also shows the Daily quests streak, level and XP bar; tapping
+// that part opens Daily quests. Only renders what useMeViewModel gives it.
 
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FormMessage } from '@/components/FormMessage';
+import { PixelBar } from '@/components/PixelBar';
 import { PixelCard } from '@/components/PixelCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { Tag } from '@/components/Tag';
@@ -62,6 +64,33 @@ export default function MeScreen() {
               </View>
             </View>
           </View>
+          {/* Daily quests stats: tap to open the quests */}
+          <Pressable
+            onPress={() => {
+              haptics.tap();
+              router.push('/reminders');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`${vm.streak} day streak, level ${vm.level}, ${vm.xpToNext} XP to the next level. Open Daily quests`}
+            style={({ pressed }) => [styles.stats, pressed && styles.pressed]}
+          >
+            <View style={styles.statsRow}>
+              <Ionicons name="flame" size={18} color={vm.streak > 0 ? colors.gold : colors.muted} />
+              <Text style={styles.statText}>{vm.streak}-DAY STREAK</Text>
+              <Text style={styles.statText}>·</Text>
+              <Text style={[styles.statText, { color: colors.violetSoft }]}>LV {vm.level}</Text>
+              <Text style={styles.statText}>·</Text>
+              <Text style={styles.statText}>{vm.xp} XP</Text>
+            </View>
+            <PixelBar
+              value={vm.todayTotal > 0 ? vm.todayDone / vm.todayTotal : 0}
+              segments={Math.min(Math.max(vm.todayTotal, 1), 12)}
+              color={colors.accent}
+            />
+            <Text style={typography.caption}>
+              Today {vm.todayDone}/{vm.todayTotal} quests · {vm.xpToNext} XP to level {vm.level + 1}
+            </Text>
+          </Pressable>
           {!vm.hasProfile ? (
             <Text style={[typography.caption, styles.hint]}>Set up your fitness profile to unlock your class.</Text>
           ) : null}
@@ -138,4 +167,7 @@ const styles = StyleSheet.create({
   iconBox: { width: 42, height: 42, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink },
+  stats: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 2, borderTopColor: colors.border, gap: spacing.sm },
+  statsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
+  statText: { fontFamily: fonts.monoBold, fontSize: 12, color: colors.ink },
 });

@@ -1,6 +1,7 @@
 // ViewModel for the Me hub (Seif Elshimy).
 // The Me tab is the doorway to every screen that is not one of the 5 main tabs.
-// It shows the player card (account name + class from the fitness profile), live
+// It shows the player card (account name + class from the fitness profile, plus the
+// day streak, level and XP bar from Daily quests), live
 // counts for wishlist, active quests and orders, and Log out. The Control room
 // row only exists for the store owner (admin role).
 
@@ -14,6 +15,7 @@ import { reminderRepository } from '@/services/reminderService';
 import { colors } from '@/theme';
 import { friendlyAuthError } from '@/utils/authValidation';
 import { classFor } from '@/utils/loot';
+import { currentStreak, doneIdsToday, EMPTY_PROGRESS, levelFor, questsForDay, XP_PER_LEVEL } from '@/utils/quests';
 import { useAsyncData } from './useAsyncData';
 import { useRefreshOnFocus } from './useRefreshOnFocus';
 
@@ -42,13 +44,25 @@ export function useMeViewModel() {
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const { wishlistIds } = useWishlist();
   const reminders = useAsyncData(() => reminderRepository.getAll(user?.uid ?? 'guest'), [user?.uid]);
+  const questProgress = useAsyncData(() => reminderRepository.getProgress(user?.uid ?? 'guest'), [user?.uid]);
   const orders = useAsyncData(() => getOrders(), []);
 
   // Counts change on other screens, so reload them every time Me comes back into view.
   const refreshCounts = useCallback(() => {
     reminders.refresh();
+    questProgress.refresh();
     orders.refresh();
-  }, [reminders, orders]);
+  }, [reminders, questProgress, orders]);
+
+  // Streak, level and XP from Daily quests, shown on the player card.
+  const progress = questProgress.data ?? EMPTY_PROGRESS;
+  const now = new Date();
+  const streak = currentStreak(progress, now);
+  const level = levelFor(progress.xp);
+  // Today's quests and how many are claimed, for the player card bar.
+  const dueToday = questsForDay(reminders.data ?? [], now);
+  const doneIds = doneIdsToday(progress, now);
+  const todayDone = dueToday.filter((r) => doneIds.includes(r.id)).length;
   useRefreshOnFocus(refreshCounts);
 
   // A count that failed to load shows a plain description instead of a wrong number.
@@ -83,7 +97,10 @@ export function useMeViewModel() {
         {
           key: 'quests',
           title: 'Daily quests',
-          subtitle: activeQuests === undefined ? 'Your supplement reminders' : `${plural(activeQuests, 'active quest')}`,
+          subtitle:
+            activeQuests === undefined
+              ? 'Your supplement reminders'
+              : `${plural(activeQuests, 'active quest')} · ${streak}-day streak`,
           icon: 'alarm-outline',
           color: colors.accent,
           href: '/reminders',
@@ -146,6 +163,13 @@ export function useMeViewModel() {
     signOutError,
     playerClass: classFor(profile?.goal),
     hasProfile: profile !== null,
+    streak,
+    level: level.level,
+    xp: progress.xp,
+    levelProgress: level.progress,
+    todayDone,
+    todayTotal: dueToday.length,
+    xpToNext: XP_PER_LEVEL - level.intoLevel,
     sections,
   };
 }

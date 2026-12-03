@@ -13,6 +13,8 @@ import {
   notificationWeekday,
   parseTime,
   questsForDay,
+  reconcileToday,
+  undoQuest,
   XP_PER_QUEST,
 } from '@/utils/quests';
 
@@ -119,5 +121,62 @@ describe('notification helpers', () => {
 
   it('splits a time into hour and minute', () => {
     expect(parseTime('08:30')).toEqual({ hour: 8, minute: 30 });
+  });
+});
+
+describe('undoQuest', () => {
+  it('takes back the XP of one quest', () => {
+    const done = completeQuest(EMPTY_PROGRESS, all, 'creatine', WED);
+    const undone = undoQuest(done, 'creatine', WED);
+    expect(undone.xp).toBe(0);
+    expect(doneIdsToday(undone, WED)).toEqual([]);
+  });
+
+  it('takes back the day-clear bonus and today\'s streak point', () => {
+    let p = completeQuest(EMPTY_PROGRESS, all, 'creatine', WED);
+    p = completeQuest(p, all, 'whey', WED); // day cleared: streak 1
+    const undone = undoQuest(p, 'whey', WED);
+    expect(undone.streak).toBe(0);
+    expect(undone.bestStreak).toBe(0);
+    expect(undone.lastClearedDay).toBeNull();
+    expect(undone.xp).toBe(XP_PER_QUEST);
+  });
+
+  it('keeps yesterday\'s streak when today\'s clear is undone', () => {
+    let p = completeQuest(EMPTY_PROGRESS, all, 'creatine', WED);
+    p = completeQuest(p, all, 'whey', WED); // Wednesday cleared: streak 1
+    p = completeQuest(p, all, 'creatine', THU); // Thursday cleared: streak 2
+    const undone = undoQuest(p, 'creatine', THU);
+    expect(undone.streak).toBe(1);
+    expect(currentStreak(undone, THU)).toBe(1); // still alive from yesterday
+    expect(undone.bestStreak).toBe(1);
+  });
+
+  it('can claim again after an undo', () => {
+    const done = completeQuest(EMPTY_PROGRESS, all, 'creatine', THU);
+    const again = completeQuest(undoQuest(done, 'creatine', THU), all, 'creatine', THU);
+    expect(again.streak).toBe(1);
+    expect(again.xp).toBe(XP_PER_QUEST + DAY_CLEAR_BONUS);
+  });
+
+  it('ignores a quest that was not done today', () => {
+    expect(undoQuest(EMPTY_PROGRESS, 'creatine', WED)).toBe(EMPTY_PROGRESS);
+  });
+});
+
+describe('reconcileToday', () => {
+  it('undoes a claim whose quest was paused, deleted or moved off today', () => {
+    let p = completeQuest(EMPTY_PROGRESS, all, 'creatine', WED);
+    p = completeQuest(p, all, 'whey', WED); // day cleared: 2 quests + bonus
+    const paused = all.map((r) => (r.id === 'whey' ? { ...r, enabled: false } : r));
+    const fixed = reconcileToday(p, paused, WED);
+    expect(fixed.xp).toBe(XP_PER_QUEST); // only creatine is left
+    expect(fixed.streak).toBe(0);
+    expect(doneIdsToday(fixed, WED)).toEqual(['creatine']);
+  });
+
+  it('changes nothing when every claim is still due today', () => {
+    const p = completeQuest(EMPTY_PROGRESS, all, 'creatine', WED);
+    expect(reconcileToday(p, all, WED)).toBe(p);
   });
 });
