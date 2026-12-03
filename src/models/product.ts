@@ -33,6 +33,8 @@ export interface Product {
   reviewCount: number;
   inStock: boolean;
   featured: boolean;
+  /** Units left, set by the store owner in the Control room (Seif). Missing = not tracked. */
+  stockCount?: number;
 }
 
 export type SortOption = 'relevance' | 'price-asc' | 'price-desc' | 'rating';
