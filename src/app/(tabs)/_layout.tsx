@@ -8,53 +8,71 @@
 //   Seif Elshimy: Me hub; Wishlist and Daily quests (reminders) via Me;
 //   Control room (admin): a 6th "Control" tab that only exists for the store owner
 
-import React from 'react';
-import { Ionicons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { GuestHeader } from '@/components/GuestHeader';
-import { useAuth } from '@/context/AuthContext';
-import { colors, fonts } from '@/theme';
-import { haptics } from '@/utils/haptics';
-import { useCartViewModel } from '@/viewmodels/useCartViewModel';
+import React from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { Tabs } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { GuestHeader } from "@/components/GuestHeader";
+import { useAuth } from "@/context/AuthContext";
+import { colors, fonts } from "@/theme";
+import { haptics } from "@/utils/haptics";
+import { useCartViewModel } from "@/viewmodels/useCartViewModel";
 
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 function tabIcon(outline: IconName, filled: IconName) {
   return ({ color, focused }: { color: unknown; focused: boolean }) => (
-    <Ionicons name={focused ? filled : outline} size={22} color={color as string} />
+    <Ionicons
+      name={focused ? filled : outline}
+      size={22}
+      color={color as string}
+    />
   );
 }
 
 // Hide the button but keep the route reachable (href: null blocks the route in this SDK).
-const HIDDEN = { tabBarItemStyle: { display: 'none' as const } };
+const HIDDEN = { tabBarItemStyle: { display: "none" as const } };
 
 export default function TabsLayout() {
   const { itemCount } = useCartViewModel();
   const { isAdmin, status } = useAuth();
-  const signedIn = status === 'signedIn';
+  const signedIn = status === "signedIn";
 
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         // Guests get a Log in / Sign up bar at the top of every tab.
         headerShown: !signedIn,
         header: () => <GuestHeader />,
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: 2 },
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          borderTopWidth: 2,
+        },
         tabBarLabelStyle: { fontFamily: fonts.bodyBold, fontSize: 11 },
         sceneStyle: { backgroundColor: colors.background },
       }}
       screenListeners={{ tabPress: () => haptics.select() }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('home-outline', 'home') }} />
-      <Tabs.Screen name="search" options={{ title: 'Search', tabBarIcon: tabIcon('search-outline', 'search') }} />
+      <Tabs.Screen
+        name="index"
+        options={{ title: "Home", tabBarIcon: tabIcon("home-outline", "home") }}
+      />
+      <Tabs.Screen
+        name="search"
+        options={{
+          title: "Search",
+          tabBarIcon: tabIcon("search-outline", "search"),
+        }}
+      />
       <Tabs.Screen
         name="scanner"
         options={{
-          title: 'Scan',
-          tabBarAccessibilityLabel: 'Scan a barcode',
+          title: "Scan",
+          tabBarAccessibilityLabel: "Scan a barcode",
           // The raised lime button in the middle of the bar.
           tabBarButton: ({ onPress, accessibilityState }) => (
             <Pressable
@@ -76,19 +94,34 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="cart"
         options={{
-          title: 'Stack',
-          tabBarBadge: itemCount > 0 ? (itemCount > 99 ? '99+' : itemCount) : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.accentInk, fontFamily: fonts.pixel },
-          tabBarIcon: tabIcon('bag-handle-outline', 'bag-handle'),
+          title: "Stack",
+          tabBarBadge:
+            itemCount > 0 ? (itemCount > 99 ? "99+" : itemCount) : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: colors.accent,
+            color: colors.accentInk,
+            fontFamily: fonts.pixel,
+          },
+          tabBarIcon: tabIcon("bag-handle-outline", "bag-handle"),
         }}
       />
-      <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: tabIcon('person-outline', 'person') }} />
+      <Tabs.Screen
+        name="me"
+        options={{
+          title: "Me",
+          tabBarIcon: tabIcon("person-outline", "person"),
+        }}
+      />
 
       {/* Store owner only: customers never get this tab, and opening /admin sends them Home */}
       <Tabs.Protected guard={isAdmin} redirectTo="/">
         <Tabs.Screen
           name="admin"
-          options={{ title: 'Control', tabBarActiveTintColor: colors.gold, tabBarIcon: tabIcon('terminal-outline', 'terminal') }}
+          options={{
+            title: "Control",
+            tabBarActiveTintColor: colors.gold,
+            tabBarIcon: tabIcon("terminal-outline", "terminal"),
+          }}
         />
       </Tabs.Protected>
 
@@ -108,8 +141,15 @@ export default function TabsLayout() {
 const BUTTON = 50;
 
 const styles = StyleSheet.create({
-  scanSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
-  scanShadow: { position: 'absolute', top: -12, width: BUTTON, height: BUTTON, backgroundColor: '#000000', marginLeft: 8 },
+  scanSlot: { flex: 1, alignItems: "center", justifyContent: "flex-start" },
+  scanShadow: {
+    position: "absolute",
+    top: -12,
+    width: BUTTON,
+    height: BUTTON,
+    backgroundColor: "#000000",
+    marginLeft: 8,
+  },
   scanButton: {
     marginTop: -16,
     width: BUTTON,
@@ -117,8 +157,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
     borderWidth: 2,
     borderColor: colors.accentInk,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
-  scanLabel: { fontFamily: fonts.bodyBold, fontSize: 11, color: colors.ink, marginTop: 2 },
+  scanLabel: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 11,
+    color: colors.ink,
+    marginTop: 2,
+  },
 });
