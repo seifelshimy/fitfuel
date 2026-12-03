@@ -1,6 +1,7 @@
 // ViewModel for the Search & filter screen (Ahmed Mohamed).
 // Keeps the search text, the filter form and the applied filters,
 // validates input and returns the matching products.
+// Phase 2: products come from Firestore; category chips filter in one tap.
 
 import { useEffect, useMemo, useState } from 'react';
 import { Category, EMPTY_FILTERS, Goal, ProductFilters, SortOption } from '@/models/product';
@@ -13,6 +14,7 @@ import {
   validateQuery,
 } from '@/utils/productFilters';
 import { useAsyncData } from './useAsyncData';
+import { useRefreshOnFocus } from './useRefreshOnFocus';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -39,7 +41,9 @@ function draftFrom(filters: ProductFilters): FilterDraft {
 
 export function useSearchViewModel(initialCategory: Category | null) {
   const catalog = useAsyncData(() => productRepository.getAll(), []);
-  const products = catalog.data ?? [];
+  const products = useMemo(() => catalog.data ?? [], [catalog.data]);
+  // Show the owner's latest products and stock each time the tab is opened again.
+  useRefreshOnFocus(catalog.refresh);
 
   const [queryText, setQueryText] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -113,12 +117,20 @@ export function useSearchViewModel(initialCategory: Category | null) {
     setFilters((f) => ({ ...f, [key]: key === 'sort' ? 'relevance' : null }));
   };
 
+  /** The category chips under the search bar: tap to filter, tap again to clear. */
+  const toggleCategory = (category: Category) => {
+    setFilters((f) => ({ ...f, category: f.category === category ? null : category }));
+  };
+
   const hasCriteria = debouncedQuery.trim() !== '' || countActiveFilters(filters) > 0;
 
   return {
     status: catalog.status,
     error: catalog.error,
     retry: catalog.reload,
+    refreshing: catalog.refreshing,
+    refresh: catalog.refresh,
+    toggleCategory,
     queryText,
     setQueryText,
     queryError,
