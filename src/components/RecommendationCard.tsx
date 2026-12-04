@@ -1,100 +1,83 @@
+// Mohamed Salim: one recommended supplement (Phase 2 pixel restyle).
+// The card is "loot": its border is the category colour, the match score is a lime
+// tag, and the dosage worked out from the user's body weight is the headline.
+
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { SupplementRecommendation } from '@/models/fitness';
-import { categoryColors, colors, radius, spacing, typography } from '@/theme';
+import { categoryAccent, colors, fonts, spacing, typography } from '@/theme';
 import { formatPrice } from '@/utils/format';
+import { PixelCard } from './PixelCard';
+import { Tag } from './Tag';
 
 interface Props {
   recommendation: SupplementRecommendation;
+  /** True when this supplement targets the goal saved in the fitness profile. */
+  matchesBuild?: boolean;
 }
 
-export function RecommendationCard({ recommendation }: Props) {
-  const tile = categoryColors[recommendation.category] ?? colors.surfaceMuted;
+export function RecommendationCard({ recommendation, matchesBuild }: Props) {
+  const accent = categoryAccent[recommendation.category] ?? colors.violet;
 
   return (
-    <View style={styles.card}>
-      <View style={styles.header}>
-        <View style={[styles.tile, { backgroundColor: tile }]}>
-          <Ionicons name="flask-outline" size={22} color={colors.ink} />
+    <PixelCard borderColor={accent} style={styles.card}>
+      <View style={styles.topRow}>
+        <View style={styles.topTags}>
+          <Tag label={recommendation.category.toUpperCase()} color={accent} />
+          {matchesBuild ? (
+            <Tag label="MATCHES YOUR BUILD" variant="outline" color={colors.accent} />
+          ) : null}
         </View>
-        <View style={styles.titleBlock}>
-          <Text style={typography.label}>{recommendation.brand}</Text>
-          <Text style={typography.subtitle}>{recommendation.name}</Text>
-        </View>
-        <View style={styles.score}>
-          <Text style={styles.scoreText}>{recommendation.matchScore}%</Text>
-        </View>
+        <Tag label={`${recommendation.matchScore}%`} color={colors.accent} />
       </View>
 
-      <View style={styles.row}>
+      <View style={styles.heading}>
+        <Text style={typography.label}>{recommendation.brand}</Text>
+        <Text style={typography.subtitle}>{recommendation.name}</Text>
+      </View>
+
+      <View style={styles.priceRow}>
         <Text style={styles.price}>{formatPrice(recommendation.price)}</Text>
-        <Text style={typography.caption}>{recommendation.category}</Text>
       </View>
 
       <View style={styles.dosage}>
-        <Ionicons name="scale-outline" size={16} color={colors.inkSoft} />
+        <Ionicons name="flask-outline" size={16} color={accent} />
         <View style={styles.dosageText}>
           <Text style={styles.dosageValue}>{recommendation.recommendedDosage}</Text>
           <Text style={typography.caption}>{recommendation.baseServingNote}</Text>
         </View>
       </View>
 
-      <View style={styles.tags}>
-        {recommendation.tags.map((tag) => (
-          <View key={tag} style={styles.tag}>
-            <Text style={styles.tagText}>{tag}</Text>
-          </View>
-        ))}
-      </View>
+      {recommendation.tags.length ? (
+        <View style={styles.tags}>
+          {recommendation.tags.map((tag) => (
+            <Tag key={tag} label={tag.toUpperCase()} variant="outline" color={colors.inkSoft} />
+          ))}
+        </View>
+      ) : null}
 
       <Text style={typography.body}>{recommendation.reason}</Text>
-    </View>
+    </PixelCard>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  tile: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  titleBlock: { flex: 1 },
-  score: {
-    backgroundColor: colors.accent,
-    borderRadius: radius.pill,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.md,
-  },
-  scoreText: { fontSize: 13, fontWeight: '800', color: colors.accentInk },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  price: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  card: { marginBottom: spacing.md },
+  topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  topTags: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  heading: { gap: 2, marginTop: spacing.md },
+  priceRow: { marginTop: spacing.sm },
+  price: { fontFamily: fonts.pixel, fontSize: 20, color: colors.gold },
   dosage: {
     flexDirection: 'row',
     gap: spacing.sm,
     backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.md,
+    borderWidth: 2,
+    borderColor: colors.border,
     padding: spacing.md,
+    marginTop: spacing.md,
   },
   dosageText: { flex: 1 },
-  dosageValue: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  tag: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    paddingVertical: 2,
-    paddingHorizontal: spacing.sm,
-  },
-  tagText: { fontSize: 12, fontWeight: '600', color: colors.inkSoft },
+  dosageValue: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.md },
 });

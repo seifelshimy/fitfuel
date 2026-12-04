@@ -1,11 +1,21 @@
 // Mohamed Salim: Screen 1 — Fitness Profile.
+// Phase 2: opened from the Me hub, so it has a ScreenHeader with a back button.
+// Dark pixel restyle, the goal is shown as a game "class", and the daily targets
+// are segmented bars. Inputs use the shared FormField so errors look the same
+// everywhere in the app.
 
-import { KeyboardTypeOptions, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardTypeOptions, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FormField } from '@/components/FormField';
 import { MacroTargetCard } from '@/components/MacroTargetCard';
+import { PixelCard } from '@/components/PixelCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { SectionHeader } from '@/components/SectionHeader';
 import { SelectChip } from '@/components/SelectChip';
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateViews';
+import { Tag } from '@/components/Tag';
 import {
   ACTIVITY_LABELS,
   ActivityLevel,
@@ -15,7 +25,8 @@ import {
   ProfileFormField,
   RESTRICTION_LABELS,
 } from '@/models/fitness';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, spacing, typography } from '@/theme';
+import { classFor } from '@/utils/loot';
 import { useProfileViewModel } from '@/viewmodels/useProfileViewModel';
 
 const GOALS = Object.keys(GOAL_LABELS) as FitnessGoal[];
@@ -48,7 +59,7 @@ export default function ProfileScreen() {
       <EmptyState
         icon="body-outline"
         title="No fitness profile yet"
-        message="Load your profile to calculate your daily targets."
+        message="Load your profile to work out your daily targets."
         actionLabel="Load profile"
         onAction={() => void vm.reload()}
       />
@@ -61,36 +72,36 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={typography.display}>Fitness Profile</Text>
-        <Text style={typography.body}>
-          Your biometrics drive daily targets and supplement dosages.
-        </Text>
+        <ScreenHeader
+          title="Fitness profile"
+          subtitle="Your stats drive your targets and your loot"
+          right={<Tag label={classFor(form.goal).toUpperCase()} color={colors.accent} />}
+        />
 
-        {vm.targets ? <MacroTargetCard targets={vm.targets} /> : null}
+        {vm.targets ? <MacroTargetCard targets={vm.targets} goal={form.goal} /> : null}
 
-        <View style={styles.section}>
-          <Text style={typography.subtitle}>Biometrics</Text>
+        <PixelCard>
+          <SectionHeader title="Biometrics" />
           {FIELDS.map((field) => (
-            <View key={field.key} style={styles.field}>
-              <Text style={typography.label}>{field.label}</Text>
-              <TextInput
-                value={form[field.key]}
-                onChangeText={(value) => vm.updateField(field.key, value)}
-                placeholder={field.placeholder}
-                placeholderTextColor={colors.muted}
-                keyboardType={field.keyboardType}
-                autoCapitalize={field.key === 'fullName' ? 'words' : 'none'}
-                style={[styles.input, vm.errors[field.key] && styles.inputError]}
-              />
-              {vm.errors[field.key] ? (
-                <Text style={styles.error}>{vm.errors[field.key]}</Text>
-              ) : null}
-            </View>
+            <FormField
+              key={field.key}
+              label={field.label}
+              value={form[field.key]}
+              onChangeText={(value) => vm.updateField(field.key, value)}
+              placeholder={field.placeholder}
+              keyboardType={field.keyboardType}
+              autoCapitalize={field.key === 'fullName' ? 'words' : 'none'}
+              error={vm.errors[field.key]}
+            />
           ))}
-        </View>
+        </PixelCard>
 
-        <View style={styles.section}>
-          <Text style={typography.subtitle}>Fitness goal</Text>
+        <PixelCard borderColor={colors.violet}>
+          <SectionHeader title="Your class" />
+          <Text style={[typography.body, styles.hint]}>
+            Pick the goal you are training for. It changes your targets and what the shop
+            recommends.
+          </Text>
           <View style={styles.chips}>
             {GOALS.map((goal) => (
               <SelectChip
@@ -98,13 +109,14 @@ export default function ProfileScreen() {
                 label={GOAL_LABELS[goal]}
                 selected={form.goal === goal}
                 onPress={() => vm.setGoal(goal)}
+                color={colors.violetSoft}
               />
             ))}
           </View>
-        </View>
+        </PixelCard>
 
-        <View style={styles.section}>
-          <Text style={typography.subtitle}>Activity level</Text>
+        <PixelCard>
+          <SectionHeader title="Activity level" />
           <View style={styles.chips}>
             {ACTIVITY_LEVELS.map((level) => (
               <SelectChip
@@ -115,10 +127,10 @@ export default function ProfileScreen() {
               />
             ))}
           </View>
-        </View>
+        </PixelCard>
 
-        <View style={styles.section}>
-          <Text style={typography.subtitle}>Dietary restrictions</Text>
+        <PixelCard>
+          <SectionHeader title="Dietary restrictions" />
           <View style={styles.chips}>
             {RESTRICTIONS.map((restriction) => (
               <SelectChip
@@ -133,19 +145,29 @@ export default function ProfileScreen() {
               />
             ))}
           </View>
-        </View>
+        </PixelCard>
 
         {vm.confirmation ? (
-          <View style={styles.banner}>
-            <Text style={styles.bannerText}>{vm.confirmation}</Text>
-          </View>
+          <PixelCard borderColor={colors.success} backgroundColor={colors.successSoft}>
+            <View style={styles.feedbackRow} accessibilityLiveRegion="polite">
+              <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+              <Text style={[styles.feedbackText, styles.ok]}>{vm.confirmation}</Text>
+            </View>
+          </PixelCard>
         ) : null}
-        {vm.saveError ? <Text style={styles.error}>{vm.saveError}</Text> : null}
+
+        {vm.saveError ? (
+          <PixelCard borderColor={colors.danger} backgroundColor={colors.dangerSoft}>
+            <View style={styles.feedbackRow} accessibilityRole="alert">
+              <Ionicons name="alert-circle" size={18} color={colors.danger} />
+              <Text style={[styles.feedbackText, styles.bad]}>{vm.saveError}</Text>
+            </View>
+          </PixelCard>
+        ) : null}
 
         <PrimaryButton
           label={vm.isSaving ? 'Saving…' : 'Save profile'}
           icon="checkmark-circle-outline"
-          variant="accent"
           disabled={vm.isSaving}
           onPress={() => void vm.save()}
         />
@@ -157,29 +179,10 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   container: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
-  section: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  field: { gap: spacing.xs },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    padding: spacing.md,
-    fontSize: 16,
-    color: colors.ink,
-    backgroundColor: colors.background,
-  },
-  inputError: { borderColor: colors.danger },
-  error: { color: colors.danger, fontSize: 13, fontWeight: '500' },
+  hint: { marginBottom: spacing.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  banner: {
-    backgroundColor: '#E3F4E8',
-    borderRadius: radius.md,
-    padding: spacing.md,
-  },
-  bannerText: { color: colors.success, fontWeight: '700' },
+  feedbackRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  feedbackText: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 13 },
+  ok: { color: colors.success },
+  bad: { color: colors.danger },
 });
