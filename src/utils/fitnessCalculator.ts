@@ -8,6 +8,7 @@ import {
   FitnessProfileFormInput,
   ProfileValidationResult,
 } from '@/models/fitness';
+import { StatBar } from '@/utils/loot';
 
 const NUMERIC_PATTERN = /^\d+(\.\d+)?$/;
 
@@ -121,4 +122,46 @@ export function calculateDailyTargets(
     creatineGrams: roundTo(weightKg * 0.05, 1),
     waterLiters: roundTo(weightKg * 0.035 + WATER_ACTIVITY_BONUS_LITERS[activityLevel], 1),
   };
+}
+
+// --- Phase 2 display helpers -------------------------------------------------
+// The profile screen shows the daily targets as segmented pixel bars. Turning the
+// targets into bars is pure logic, so it lives here next to the maths and is unit
+// tested, instead of being buried in the screen.
+
+/** A full bar: the amount a very large athlete would need. */
+export const BAR_FULL_CALORIES = 4000;
+export const BAR_FULL_PROTEIN_G = 250;
+export const BAR_FULL_CREATINE_G = 10;
+export const BAR_FULL_WATER_L = 5;
+
+/** Keeps a bar inside 0..1 and treats a broken number as empty. */
+export function clampFill(value: number): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return value > 1 ? 1 : value;
+}
+
+export function targetBars(targets: DailyTargets): StatBar[] {
+  return [
+    {
+      label: 'Calories',
+      value: `${targets.dailyCalories.toLocaleString('en-US')} kcal`,
+      fill: clampFill(targets.dailyCalories / BAR_FULL_CALORIES),
+    },
+    {
+      label: 'Protein',
+      value: `${targets.proteinGrams} g`,
+      fill: clampFill(targets.proteinGrams / BAR_FULL_PROTEIN_G),
+    },
+    {
+      label: 'Creatine',
+      value: `${targets.creatineGrams} g`,
+      fill: clampFill(targets.creatineGrams / BAR_FULL_CREATINE_G),
+    },
+    {
+      label: 'Water',
+      value: `${targets.waterLiters} L`,
+      fill: clampFill(targets.waterLiters / BAR_FULL_WATER_L),
+    },
+  ];
 }

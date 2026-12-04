@@ -36,6 +36,13 @@
         {
           "color": "#C6F432"
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "FitFuel uses the camera to scan supplement barcodes.",
+          "recordAudioAndroid": false
+        }
       ]
     ],
     "scheme": "fitfuel",

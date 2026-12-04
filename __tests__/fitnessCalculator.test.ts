@@ -1,7 +1,9 @@
 import { FitnessProfileFormInput } from '@/models/fitness';
 import {
   calculateDailyTargets,
+  clampFill,
   getBmiCategory,
+  targetBars,
   validateProfileForm,
 } from '@/utils/fitnessCalculator';
 
@@ -92,5 +94,55 @@ describe('validateProfileForm', () => {
 
     expect(result.isValid).toBe(false);
     expect(result.errors.heightCm).toBeDefined();
+  });
+});
+
+// --- Phase 2: the daily targets drawn as segmented pixel bars ----------------
+
+describe('targetBars', () => {
+  const targets = calculateDailyTargets(78, 178, 21, 'active', 'muscle_gain');
+
+  it('returns one bar per daily target, in a fixed order', () => {
+    expect(targetBars(targets).map((bar) => bar.label)).toEqual([
+      'Calories',
+      'Protein',
+      'Creatine',
+      'Water',
+    ]);
+  });
+
+  it('labels each bar with its value and unit', () => {
+    const bars = targetBars(targets);
+
+    expect(bars[1].value).toBe(`${targets.proteinGrams} g`);
+    expect(bars[2].value).toBe(`${targets.creatineGrams} g`);
+    expect(bars[3].value).toBe(`${targets.waterLiters} L`);
+  });
+
+  it('keeps every fill between 0 and 1', () => {
+    targetBars(targets).forEach((bar) => {
+      expect(bar.fill).toBeGreaterThan(0);
+      expect(bar.fill).toBeLessThanOrEqual(1);
+    });
+  });
+
+  it('caps a very large target at a full bar instead of overflowing', () => {
+    const huge = targetBars({ ...targets, dailyCalories: 99999, proteinGrams: 9999 });
+
+    expect(huge[0].fill).toBe(1);
+    expect(huge[1].fill).toBe(1);
+  });
+});
+
+describe('clampFill', () => {
+  it('passes normal values through', () => {
+    expect(clampFill(0.5)).toBe(0.5);
+  });
+
+  it('clamps out-of-range and broken numbers', () => {
+    expect(clampFill(1.8)).toBe(1);
+    expect(clampFill(-3)).toBe(0);
+    expect(clampFill(Number.NaN)).toBe(0);
+    expect(clampFill(Number.POSITIVE_INFINITY)).toBe(0);
   });
 });
