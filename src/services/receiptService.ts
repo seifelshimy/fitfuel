@@ -4,7 +4,13 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
-import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS, type Order } from '@/models/order';
+import {
+  CARD_BRAND_LABELS,
+  ORDER_STATUS_LABELS,
+  PAYMENT_METHOD_LABELS,
+  formatDeliveryAddress,
+  type Order,
+} from '@/models/order';
 import { formatPrice } from '@/utils/format';
 
 const WEB_RECEIPT_PREFIX = '@fitfuel_receipt_v1_';
@@ -24,7 +30,7 @@ export function buildReceiptText(order: Order): string {
     'FITFUEL SUPPLEMENT STORE',
     'Order receipt',
     divider,
-    `Order:    ${order.id}`,
+    `Order:    ${order.orderNumber}`,
     `Date:     ${new Date(order.createdAt).toLocaleString('en-GB')}`,
     `Status:   ${ORDER_STATUS_LABELS[order.status]}`,
     divider,
@@ -34,16 +40,20 @@ export function buildReceiptText(order: Order): string {
     order.totals.discountAmount > 0
       ? `Discount: -${formatPrice(order.totals.discountAmount)} (${order.totals.appliedPromoCode})`
       : null,
+    order.totals.comboDiscountAmount > 0
+      ? `Combo:    -${formatPrice(order.totals.comboDiscountAmount)} (protein + creatine)`
+      : null,
     `Delivery: ${order.totals.deliveryFee === 0 ? 'Free' : formatPrice(order.totals.deliveryFee)}`,
     `TOTAL:    ${formatPrice(order.totals.total)}`,
     divider,
     `Payment:  ${PAYMENT_METHOD_LABELS[order.paymentMethod]}`,
+    order.card ? `          ${CARD_BRAND_LABELS[order.card.brand]} ending ${order.card.last4}` : null,
     `          ${order.paymentStatus === 'paid' ? 'Paid' : 'Pay on delivery'}`,
     divider,
     `Deliver to: ${order.customerName}`,
     `Phone:      ${order.customerPhone}`,
-    `Address:    ${order.deliveryLocation.formattedAddress}`,
-    order.buildingNotes ? `Notes:      ${order.buildingNotes}` : null,
+    `Address:    ${formatDeliveryAddress(order.address)}`,
+    order.address.landmark ? `Landmark:   ${order.address.landmark}` : null,
     divider,
     'Thank you for training with FitFuel!',
   ];
@@ -52,7 +62,7 @@ export function buildReceiptText(order: Order): string {
 }
 
 export async function exportOrderReceipt(order: Order): Promise<string> {
-  const fileName = `receipt-${order.id}.txt`;
+  const fileName = `receipt-${order.orderNumber}.txt`;
   const text = buildReceiptText(order);
 
   try {
