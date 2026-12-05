@@ -1,0 +1,29 @@
+flowchart TD
+  A([Start: open Fitness profile from the Me hub]) --> B{Signed in?}
+  B -- No --> B1[/Redirect to Login/] --> Z([End])
+  B -- Yes --> C[Load profile for this user]
+  C --> D{Saved on this phone?}
+  D -- Yes --> G[Show profile and daily targets]
+  D -- No --> E{Found in Firestore<br/>fitnessProfiles/uid?}
+  E -- Yes --> G
+  E -- No --> F[Start from the default profile] --> G
+  G --> H[User edits name, age, weight,<br/>height, goal, activity, restrictions]
+  H --> I[Recalculate targets live<br/>BMI, calories, protein, creatine, water]
+  I --> J[User taps Save profile]
+  J --> K{Form valid?}
+  K -- No --> L[Show the error under each wrong field<br/>error haptic] --> H
+  K -- Yes --> M[Save to AsyncStorage per account]
+  M --> N{Saved on the phone?}
+  N -- No --> O[Show 'Unable to save on this device'<br/>error haptic] --> H
+  N -- Yes --> P[Write to Firestore fitnessProfiles/uid]
+  P --> Q{Firestore reachable?}
+  Q -- No --> R[Keep the phone copy<br/>retry on the next save]
+  Q -- Yes --> S[Profile synced]
+  R --> T[Show confirmation, success haptic<br/>targets and recommendations updated]
+  S --> T
+  T --> Z
+
+  classDef err fill:#ffe3e3,stroke:#c92a2a;
+  classDef ok fill:#e6fcf5,stroke:#0ca678;
+  class L,O err;
+  class S,T ok;

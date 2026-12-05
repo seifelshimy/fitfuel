@@ -2,9 +2,9 @@
 // Opened from the Wishlist with /review/<productId>. Shows a review form
 // and the product's existing reviews.
 
-import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useRef } from 'react';
+import { Ionicons } from "@expo/vector-icons";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { useRef } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,13 +15,13 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
-import type { TextInputInstance } from 'react-native';
-import { PrimaryButton } from '@/components/PrimaryButton';
-import { EmptyState, ErrorState, LoadingState } from '@/components/StateViews';
-import { Review } from '@/models/review';
-import { colors, radius, spacing, typography } from '@/theme';
-import { useReviewViewModel } from '@/viewmodels/useReviewViewModel';
+} from "react-native";
+import type { TextInputInstance } from "react-native";
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
+import { Review } from "@/models/review";
+import { colors, radius, spacing, typography } from "@/theme";
+import { useReviewViewModel } from "@/viewmodels/useReviewViewModel";
 
 const STARS = [1, 2, 3, 4, 5];
 
@@ -30,9 +30,15 @@ export default function ReviewScreen() {
   const vm = useReviewViewModel(productId);
   const commentRef = useRef<TextInputInstance>(null);
 
-  if (vm.productStatus === 'loading') return <LoadingState message="Loading product…" />;
-  if (vm.productStatus === 'error' || !vm.product) {
-    return <ErrorState message={vm.productError ?? 'This product could not be loaded.'} onRetry={vm.retryProduct} />;
+  if (vm.productStatus === "loading")
+    return <LoadingState message="Loading product…" />;
+  if (vm.productStatus === "error" || !vm.product) {
+    return (
+      <ErrorState
+        message={vm.productError ?? "This product could not be loaded."}
+        onRetry={vm.retryProduct}
+      />
+    );
   }
 
   // Same idea as Lab 02's form: if the comment is wrong, move the cursor to it.
@@ -42,9 +48,15 @@ export default function ReviewScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Stack.Screen options={{ title: 'Reviews' }} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <Stack.Screen options={{ title: "Reviews" }} />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={typography.label}>{vm.product.brand}</Text>
         <Text style={typography.title}>{vm.product.name}</Text>
 
@@ -59,15 +71,21 @@ export default function ReviewScreen() {
                 key={n}
                 onPress={() => vm.setRating(n)}
                 accessibilityRole="button"
-                accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}
+                accessibilityLabel={`${n} star${n > 1 ? "s" : ""}`}
                 accessibilityState={{ selected: vm.rating === n }}
                 hitSlop={4}
               >
-                <Ionicons name={n <= vm.rating ? 'star' : 'star-outline'} size={30} color={colors.star} />
+                <Ionicons
+                  name={n <= vm.rating ? "star" : "star-outline"}
+                  size={30}
+                  color={colors.star}
+                />
               </Pressable>
             ))}
           </View>
-          {vm.errors.rating ? <Text style={styles.error}>{vm.errors.rating}</Text> : null}
+          {vm.errors.rating ? (
+            <Text style={styles.error}>{vm.errors.rating}</Text>
+          ) : null}
 
           <Text style={[typography.label, styles.fieldLabel]}>Your review</Text>
           <TextInput
@@ -82,22 +100,30 @@ export default function ReviewScreen() {
             accessibilityLabel="Your review"
           />
           <View style={styles.inputFooter}>
-            <Text style={styles.error}>{vm.errors.comment ?? ''}</Text>
+            <Text style={styles.error}>{vm.errors.comment ?? ""}</Text>
             <Text style={typography.caption}>
               {vm.comment.length}/{vm.maxLength}
             </Text>
           </View>
 
-          {vm.submitError ? <Text style={styles.error}>{vm.submitError}</Text> : null}
+          {vm.submitError ? (
+            <Text style={styles.error}>{vm.submitError}</Text>
+          ) : null}
           {vm.posted ? (
             <View style={styles.success} accessibilityRole="alert">
-              <Ionicons name="checkmark-circle" size={16} color={colors.success} />
-              <Text style={styles.successText}>Thanks! Your review was posted.</Text>
+              <Ionicons
+                name="checkmark-circle"
+                size={16}
+                color={colors.success}
+              />
+              <Text style={styles.successText}>
+                Thanks! Your review was posted.
+              </Text>
             </View>
           ) : null}
 
           <PrimaryButton
-            label={vm.submitting ? 'Posting…' : 'Post review'}
+            label={vm.submitting ? "Posting…" : "Post review"}
             onPress={onSubmit}
             variant="accent"
             disabled={vm.submitting}
@@ -106,14 +132,22 @@ export default function ReviewScreen() {
 
         {/* Existing reviews */}
         <Text style={[typography.title, styles.sectionTitle]}>
-          What others say{vm.reviewsStatus === 'success' ? ` (${vm.reviews.length})` : ''}
+          What others say
+          {vm.reviewsStatus === "success" ? ` (${vm.reviews.length})` : ""}
         </Text>
-        {vm.reviewsStatus === 'loading' ? (
+        {vm.reviewsStatus === "loading" ? (
           <ActivityIndicator color={colors.ink} style={styles.reviewsLoading} />
-        ) : vm.reviewsStatus === 'error' ? (
-          <ErrorState message={vm.reviewsError ?? ''} onRetry={vm.retryReviews} />
+        ) : vm.reviewsStatus === "error" ? (
+          <ErrorState
+            message={vm.reviewsError ?? ""}
+            onRetry={vm.retryReviews}
+          />
         ) : vm.reviews.length === 0 ? (
-          <EmptyState icon="chatbubble-outline" title="No reviews yet" message="Be the first to review this product." />
+          <EmptyState
+            icon="chatbubble-outline"
+            title="No reviews yet"
+            message="Be the first to review this product."
+          />
         ) : (
           vm.reviews.map((r) => <ReviewItem key={r.id} review={r} />)
         )}
@@ -123,10 +157,10 @@ export default function ReviewScreen() {
 }
 
 function ReviewItem({ review }: { review: Review }) {
-  const date = new Date(review.createdAt).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
+  const date = new Date(review.createdAt).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   });
   return (
     <View style={styles.review}>
@@ -134,9 +168,17 @@ function ReviewItem({ review }: { review: Review }) {
         <Text style={typography.subtitle}>{review.authorName}</Text>
         <Text style={typography.caption}>{date}</Text>
       </View>
-      <View style={styles.reviewStars} accessibilityLabel={`${review.rating} out of 5 stars`}>
+      <View
+        style={styles.reviewStars}
+        accessibilityLabel={`${review.rating} out of 5 stars`}
+      >
         {STARS.map((n) => (
-          <Ionicons key={n} name={n <= review.rating ? 'star' : 'star-outline'} size={14} color={colors.star} />
+          <Ionicons
+            key={n}
+            name={n <= review.rating ? "star" : "star-outline"}
+            size={14}
+            color={colors.star}
+          />
         ))}
       </View>
       <Text style={typography.body}>{review.comment}</Text>
@@ -156,7 +198,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xl,
   },
   fieldLabel: { marginTop: spacing.lg, marginBottom: spacing.sm },
-  stars: { flexDirection: 'row', gap: spacing.sm },
+  stars: { flexDirection: "row", gap: spacing.sm },
   input: {
     minHeight: 110,
     borderWidth: 1,
@@ -165,29 +207,35 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     fontSize: 15,
     color: colors.ink,
-    textAlignVertical: 'top',
+    textAlignVertical: "top",
     backgroundColor: colors.background,
   },
   inputError: { borderColor: colors.danger },
   inputFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
     marginTop: spacing.xs,
     marginBottom: spacing.md,
     gap: spacing.sm,
   },
-  error: { flex: 1, color: colors.danger, fontSize: 13, fontWeight: '600', marginTop: spacing.xs },
+  error: {
+    flex: 1,
+    color: colors.danger,
+    fontSize: 13,
+    fontWeight: "600",
+    marginTop: spacing.xs,
+  },
   success: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: spacing.sm,
-    backgroundColor: '#E3F3E8',
+    backgroundColor: colors.successSoft,
     padding: spacing.md,
     borderRadius: radius.md,
     marginBottom: spacing.md,
   },
-  successText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  successText: { fontSize: 13, fontWeight: "600", color: colors.ink },
   sectionTitle: { marginTop: spacing.xxl, marginBottom: spacing.md },
   reviewsLoading: { marginTop: spacing.lg },
   review: {
@@ -199,6 +247,10 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     gap: spacing.xs,
   },
-  reviewHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  reviewStars: { flexDirection: 'row', gap: 2 },
+  reviewHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  reviewStars: { flexDirection: "row", gap: 2 },
 });

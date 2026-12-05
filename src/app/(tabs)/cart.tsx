@@ -1,4 +1,5 @@
-// Screen 1 (Saif): Cart. Items, quantity stepper, promo codes and order summary.
+// Screen 1 (Saif Nasr, 242769): the Stack — formerly "Cart".
+// Items, quantity stepper, promo codes, the Phase 2 combo bonus and the summary.
 
 import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,9 +7,14 @@ import { router } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CartItemCard } from '@/components/CartItemCard';
+import { PixelBar } from '@/components/PixelBar';
+import { PixelCard } from '@/components/PixelCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateViews';
-import { colors, radius, spacing, typography } from '@/theme';
+import { Tag } from '@/components/Tag';
+import { colors, fonts, spacing, typography } from '@/theme';
+import { FREE_DELIVERY_THRESHOLD } from '@/utils/cartPricing';
 import { formatPrice } from '@/utils/format';
 import { useCartViewModel } from '@/viewmodels/useCartViewModel';
 
@@ -18,7 +24,7 @@ export default function CartScreen() {
   if (vm.isLoading) {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
-        <LoadingState message="Loading your cart…" />
+        <LoadingState message="Loading your stack…" />
       </SafeAreaView>
     );
   }
@@ -35,17 +41,19 @@ export default function CartScreen() {
     return (
       <SafeAreaView style={styles.screen} edges={['top']}>
         <EmptyState
-          icon="cart-outline"
-          title="Your cart is empty"
-          message="Add supplements from the store, or restore the sample items to try checkout."
-          actionLabel="Restore sample items"
-          onAction={vm.restoreSampleItems}
+          icon="layers-outline"
+          title="Your stack is empty"
+          message="Add a few items and they’ll wait for you here."
+          actionLabel="Browse the shop"
+          onAction={() => router.navigate('/')}
         />
       </SafeAreaView>
     );
   }
 
   const { totals } = vm;
+  // How close the stack is to free delivery, as a 0-1 value for the pixel bar.
+  const freeDeliveryProgress = Math.min(1, totals.subtotal / FREE_DELIVERY_THRESHOLD);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -56,11 +64,35 @@ export default function CartScreen() {
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
-          <View style={styles.header}>
-            <Text style={typography.display}>Your cart</Text>
-            <Text style={typography.caption}>
-              {vm.itemCount} {vm.itemCount === 1 ? 'item' : 'items'}
-            </Text>
+          <View>
+            <ScreenHeader
+              title="Your stack"
+              subtitle={`${vm.itemCount} ${vm.itemCount === 1 ? 'item' : 'items'} loaded`}
+              showBack={false}
+            />
+
+            {totals.appliedCombo ? (
+              <PixelCard borderColor={colors.gold} style={styles.comboCard}>
+                <View style={styles.comboRow}>
+                  <Ionicons name="sparkles" size={22} color={colors.gold} />
+                  <View style={styles.flex}>
+                    <Text style={styles.comboTitle}>{totals.appliedCombo.label}</Text>
+                    <Text style={typography.caption}>{totals.appliedCombo.description}</Text>
+                  </View>
+                  <Tag label={`-${totals.appliedCombo.discountPercent}%`} color={colors.gold} />
+                </View>
+              </PixelCard>
+            ) : (
+              <PixelCard borderColor={colors.violet} style={styles.comboCard}>
+                <View style={styles.comboRow}>
+                  <Ionicons name="lock-closed-outline" size={20} color={colors.violetSoft} />
+                  <Text style={[typography.caption, styles.flex]}>
+                    Stack a protein and a creatine together to unlock 5% off.
+                  </Text>
+                </View>
+              </PixelCard>
+            )}
+
             {vm.error ? (
               <View style={styles.errorBanner} accessibilityRole="alert">
                 <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
@@ -72,19 +104,19 @@ export default function CartScreen() {
         renderItem={({ item }) => (
           <CartItemCard
             item={item}
-            onIncrease={() => vm.updateQuantity(item.id, item.quantity + 1)}
-            onDecrease={() => vm.updateQuantity(item.id, item.quantity - 1)}
+            onIncrease={() => vm.increaseQuantity(item.id, item.quantity)}
+            onDecrease={() => vm.decreaseQuantity(item.id, item.quantity)}
             onRemove={() => vm.removeItem(item.id)}
           />
         )}
         ListFooterComponent={
           <View style={styles.footer}>
-            <View style={styles.card}>
+            <PixelCard>
               <Text style={typography.subtitle}>Promo code</Text>
               {vm.appliedPromo ? (
                 <View style={styles.appliedPromo}>
                   <Ionicons name="pricetag" size={18} color={colors.success} />
-                  <View style={styles.appliedPromoText}>
+                  <View style={styles.flex}>
                     <Text style={styles.appliedPromoCode}>{vm.appliedPromo.code}</Text>
                     <Text style={typography.caption}>{vm.appliedPromo.description}</Text>
                   </View>
@@ -130,32 +162,52 @@ export default function CartScreen() {
                   ) : null}
                 </View>
               ) : null}
-            </View>
+            </PixelCard>
 
-            <View style={styles.card}>
+            <PixelCard>
               <Text style={typography.subtitle}>Order summary</Text>
-              <SummaryRow label="Subtotal" value={formatPrice(totals.subtotal)} />
-              <SummaryRow
-                label={totals.appliedPromoCode ? `Discount (${totals.appliedPromoCode})` : 'Discount'}
-                value={totals.discountAmount > 0 ? `- ${formatPrice(totals.discountAmount)}` : formatPrice(0)}
-                highlight={totals.discountAmount > 0}
-              />
-              <SummaryRow
-                label="Delivery"
-                value={totals.deliveryFee === 0 ? 'Free' : formatPrice(totals.deliveryFee)}
-                highlight={totals.deliveryFee === 0}
-              />
+              <View style={styles.summaryBlock}>
+                <SummaryRow label="Subtotal" value={formatPrice(totals.subtotal)} />
+                {totals.discountAmount > 0 ? (
+                  <SummaryRow
+                    label={`Promo (${totals.appliedPromoCode})`}
+                    value={`- ${formatPrice(totals.discountAmount)}`}
+                    highlight
+                  />
+                ) : null}
+                {totals.comboDiscountAmount > 0 ? (
+                  <SummaryRow
+                    label={`Combo bonus (${totals.appliedCombo?.discountPercent ?? 5}%)`}
+                    value={`- ${formatPrice(totals.comboDiscountAmount)}`}
+                    highlight
+                  />
+                ) : null}
+                <SummaryRow
+                  label="Delivery"
+                  value={totals.deliveryFee === 0 ? 'Free' : formatPrice(totals.deliveryFee)}
+                  highlight={totals.deliveryFee === 0}
+                />
+              </View>
+
               {vm.amountToFreeDelivery > 0 ? (
-                <Text style={typography.caption}>
-                  Add {formatPrice(vm.amountToFreeDelivery)} more for free delivery.
-                </Text>
+                <View style={styles.freeDelivery}>
+                  <PixelBar
+                    value={freeDeliveryProgress}
+                    color={colors.violet}
+                    accessibilityLabel="Progress towards free delivery"
+                  />
+                  <Text style={typography.caption}>
+                    Add {formatPrice(vm.amountToFreeDelivery)} more for free delivery.
+                  </Text>
+                </View>
               ) : null}
+
               <View style={styles.divider} />
               <View style={styles.totalRow}>
                 <Text style={typography.title}>Total</Text>
                 <Text style={styles.totalValue}>{formatPrice(totals.total)}</Text>
               </View>
-            </View>
+            </PixelCard>
 
             <PrimaryButton
               label="Continue to checkout"
@@ -180,131 +232,60 @@ function SummaryRow({ label, value, highlight }: { label: string; value: string;
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-  },
-  header: {
-    gap: spacing.xs,
-    marginBottom: spacing.lg,
-  },
-  separator: {
-    height: spacing.md,
-  },
+  screen: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1 },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  separator: { height: spacing.md },
+  comboCard: { marginBottom: spacing.lg },
+  comboRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  comboTitle: { fontFamily: fonts.pixel, fontSize: 16, color: colors.gold },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: colors.dangerSoft,
-    borderRadius: radius.md,
+    borderWidth: 2,
+    borderColor: colors.danger,
     padding: spacing.md,
-    marginTop: spacing.sm,
+    marginBottom: spacing.lg,
   },
-  errorBannerText: {
-    flex: 1,
-    color: colors.danger,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  footer: {
-    gap: spacing.lg,
-    marginTop: spacing.xl,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  promoRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
+  errorBannerText: { flex: 1, color: colors.danger, fontFamily: fonts.bodyMedium, fontSize: 13 },
+  footer: { gap: spacing.lg, marginTop: spacing.xl },
+  promoRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   input: {
     flex: 1,
     minHeight: 50,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.border,
-    backgroundColor: colors.background,
+    backgroundColor: colors.surfaceMuted,
     paddingHorizontal: spacing.md,
+    fontFamily: fonts.bodyBold,
     fontSize: 15,
-    fontWeight: '600',
     color: colors.ink,
     letterSpacing: 0.5,
   },
-  inputError: {
-    borderColor: colors.danger,
-  },
-  promoButton: {
-    minWidth: 96,
-  },
-  promoErrorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  fieldError: {
-    flex: 1,
-    color: colors.danger,
-    fontSize: 13,
-    fontWeight: '500',
-  },
+  inputError: { borderColor: colors.danger },
+  promoButton: { minWidth: 96 },
+  promoErrorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
+  fieldError: { flex: 1, color: colors.danger, fontFamily: fonts.bodyMedium, fontSize: 13 },
   appliedPromo: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: '#E2F6D5',
-    borderRadius: radius.md,
+    backgroundColor: colors.successSoft,
+    borderWidth: 2,
+    borderColor: colors.success,
     padding: spacing.md,
+    marginTop: spacing.md,
   },
-  appliedPromoText: {
-    flex: 1,
-    gap: 2,
-  },
-  appliedPromoCode: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.success,
-    letterSpacing: 0.5,
-  },
-  linkText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.ink,
-    textDecorationLine: 'underline',
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  summaryValue: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  summaryValueHighlight: {
-    color: colors.success,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  totalValue: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: colors.ink,
-  },
+  appliedPromoCode: { fontFamily: fonts.pixel, fontSize: 15, color: colors.success, letterSpacing: 0.5 },
+  linkText: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.accent },
+  summaryBlock: { gap: spacing.sm, marginTop: spacing.md },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  summaryValue: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink },
+  summaryValueHighlight: { color: colors.success },
+  freeDelivery: { gap: spacing.xs, marginTop: spacing.md },
+  divider: { height: 2, backgroundColor: colors.border, marginVertical: spacing.md },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  totalValue: { fontFamily: fonts.pixel, fontSize: 24, color: colors.gold },
 });

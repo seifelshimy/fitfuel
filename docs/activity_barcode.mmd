@@ -1,0 +1,46 @@
+---
+title: "Barcode scanning — main flow (Mohamed Salim, Phase 2)"
+---
+flowchart TD
+  A([Start: open the Scan tab]) --> B{"Device has a camera?<br/>(iOS or Android)"}
+  B -- "No" --> M0["Show 'No camera here'<br/>manual entry only"]
+
+  B -- "Yes" --> C{"Camera permission?"}
+  C -- "Still loading" --> C1["Show 'Starting camera'"]
+  C1 --> C
+  C -- "Not asked yet" --> D["Show the 'Allow camera' button"]
+  C -- "Denied, can ask again" --> D
+  D --> D1["User taps Allow,<br/>system prompt appears"]
+  D1 --> C
+  C -- "Denied for good" --> E["Show 'Camera blocked'<br/>+ Open settings button"]
+  E --> M0
+  C -- "Granted" --> F["Show the live camera:<br/>lime brackets + scan line"]
+
+  F --> G{"Barcode in frame?"}
+  G -- "No" --> F
+  G -- "Yes" --> H{"Scan lock<br/>already taken?"}
+  H -- "Yes: ignore this frame" --> F
+  H -- "No" --> I["Take the lock,<br/>pause the camera"]
+
+  M0 --> M1["User types a barcode"]
+  M1 --> M2["Take the lock"]
+
+  I --> LK[["Look up the barcode<br/>(see sub-activity diagram)"]]
+  M2 --> LK
+  LK --> V{"Lookup result"}
+  V -- "Found" --> S["Success haptic, show the result card:<br/>rarity border, macro bars, g per 100 kcal"]
+  V -- "Not found / invalid / offline" --> K["Error haptic,<br/>show the friendly message"]
+
+  S --> R["Show 'Scan another'"]
+  K --> R
+  R --> T{"User taps<br/>'Scan another'?"}
+  T -- "Yes" --> U["Release the lock"]
+  U --> F
+  T -- "No" --> Z([End])
+
+  classDef err fill:#ffe3e3,stroke:#c92a2a,color:#000;
+  classDef ok fill:#e6fcf5,stroke:#0ca678,color:#000;
+  classDef dev fill:#fff3bf,stroke:#b58900,color:#000;
+  class K,E err;
+  class S ok;
+  class F,I,U dev;

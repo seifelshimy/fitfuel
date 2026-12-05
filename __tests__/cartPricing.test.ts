@@ -3,9 +3,11 @@ import type { CartItem } from '@/models/order';
 import {
   FREE_DELIVERY_THRESHOLD,
   PROMO_CODES,
+  PROTEIN_CREATINE_COMBO,
   STANDARD_DELIVERY_FEE,
   calculateCartTotals,
   clampQuantity,
+  detectComboBonus,
   validatePromoCode,
 } from '@/utils/cartPricing';
 
@@ -88,9 +90,11 @@ describe('calculateCartTotals', () => {
     expect(calculateCartTotals([])).toEqual({
       subtotal: 0,
       discountAmount: 0,
+      comboDiscountAmount: 0,
       deliveryFee: 0,
       total: 0,
       appliedPromoCode: null,
+      appliedCombo: null,
     });
   });
 
@@ -145,5 +149,87 @@ describe('calculateCartTotals', () => {
     const totals = calculateCartTotals([makeItem({ price: 1000 })], 'EXPIRED50');
     expect(totals.discountAmount).toBe(0);
     expect(totals.appliedPromoCode).toBeNull();
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Phase 2: the combo bonus (protein + creatine stacked together = 5% off).
+// ---------------------------------------------------------------------------
+
+const protein = (o: Partial<CartItem> = {}) => makeItem({ id: 'p', category: 'protein', ...o });
+const creatine = (o: Partial<CartItem> = {}) => makeItem({ id: 'c', category: 'creatine', ...o });
+
+describe('detectComboBonus', () => {
+  it('unlocks when a protein and a creatine are both in the stack', () => {
+    expect(detectComboBonus([protein(), creatine()])).toEqual(PROTEIN_CREATINE_COMBO);
+  });
+
+  it('does not care about the order they were added in', () => {
+    expect(detectComboBonus([creatine(), protein()])).toEqual(PROTEIN_CREATINE_COMBO);
+  });
+
+  it('stays locked for protein alone or creatine alone', () => {
+    expect(detectComboBonus([protein()])).toBeNull();
+    expect(detectComboBonus([creatine()])).toBeNull();
+  });
+
+  it('stays locked for two of the same category', () => {
+    expect(detectComboBonus([protein(), protein({ id: 'p2' })])).toBeNull();
+  });
+
+  it('ignores other categories', () => {
+    expect(detectComboBonus([makeItem({ id: 'v', category: 'vitamins' }), protein()])).toBeNull();
+  });
+
+  it('ignores items with no category, so pre-Phase-2 carts never unlock it by accident', () => {
+    expect(detectComboBonus([makeItem({ id: 'a' }), makeItem({ id: 'b' })])).toBeNull();
+    expect(detectComboBonus([protein(), makeItem({ id: 'b' })])).toBeNull();
+  });
+
+  it('ignores items whose quantity dropped to zero', () => {
+    expect(detectComboBonus([protein(), creatine({ quantity: 0 })])).toBeNull();
+  });
+
+  it('is worth 5%', () => {
+    expect(PROTEIN_CREATINE_COMBO.discountPercent).toBe(5);
+  });
+});
+
+describe('calculateCartTotals with the combo bonus', () => {
+  it('takes 5% off when the combo is unlocked', () => {
+    const totals = calculateCartTotals([protein({ price: 600 }), creatine({ price: 400 })]);
+    expect(totals.subtotal).toBe(1000);
+    expect(totals.comboDiscountAmount).toBe(50);
+    expect(totals.appliedCombo).toEqual(PROTEIN_CREATINE_COMBO);
+    expect(totals.total).toBe(1000 - 50 + STANDARD_DELIVERY_FEE);
+  });
+
+  it('reports no combo discount when the combo is locked', () => {
+    const totals = calculateCartTotals([protein({ price: 1000 })]);
+    expect(totals.comboDiscountAmount).toBe(0);
+    expect(totals.appliedCombo).toBeNull();
+  });
+
+  it('stacks the combo on top of a promo code, both off the subtotal', () => {
+    // The real sample stack: EGP 1,850 whey + EGP 950 creatine = EGP 2,800.
+    const totals = calculateCartTotals([protein({ price: 1850 }), creatine({ price: 950 })], 'GAINZ20');
+    expect(totals.subtotal).toBe(2800);
+    expect(totals.discountAmount).toBe(560); // 20%
+    expect(totals.comboDiscountAmount).toBe(140); // 5%
+    expect(totals.deliveryFee).toBe(0); // free delivery is judged before discounts
+    expect(totals.total).toBe(2800 - 560 - 140);
+  });
+
+  it('never lets the two discounts push the total below zero', () => {
+    const totals = calculateCartTotals([protein({ price: 1 }), creatine({ price: 0 })]);
+    expect(totals.total).toBeGreaterThanOrEqual(0);
+  });
+
+  it('rounds the combo discount to whole EGP', () => {
+    // 5% of 333 = 16.65 -> 17
+    const totals = calculateCartTotals([protein({ price: 333 }), creatine({ price: 0 })]);
+    expect(totals.comboDiscountAmount).toBe(17);
+    expect(Number.isInteger(totals.comboDiscountAmount)).toBe(true);
   });
 });

@@ -1,0 +1,34 @@
+flowchart LR
+  customer(("Customer"))
+  off[("Open Food Facts<br/>(external)")]
+  fs[("Cloud Firestore")]
+
+  subgraph sys["FitFuel system — Mohamed Salim's use cases (Phase 2 additions in bold)"]
+    direction TB
+    uc1(["Manage fitness profile"])
+    uc2(["View daily targets"])
+    uc3(["<b>View goal recommendations</b>"])
+    uc4(["<b>Filter recommendations by goal</b>"])
+    uc5(["<b>Scan supplement barcode</b>"])
+    uc6(["<b>Grant camera permission</b>"])
+    uc7(["Enter barcode manually"])
+    uc8(["View scan history"])
+  end
+
+  customer --- uc1
+  customer --- uc3
+  customer --- uc5
+  customer --- uc7
+  customer --- uc8
+
+  uc1 -.->|"&lt;&lt;include&gt;&gt;"| uc2
+  uc3 -.->|"&lt;&lt;extend&gt;&gt;"| uc4
+  uc5 -.->|"&lt;&lt;include&gt;&gt;"| uc6
+  uc7 -.->|"&lt;&lt;extend&gt;&gt;"| uc5
+
+  uc5 --- off
+  uc1 --- fs
+
+  classDef newuc fill:#fff3bf,stroke:#b58900,stroke-width:2px;
+  style sys fill:#ffffff,stroke:#999999
+  class uc3,uc4,uc5,uc6 newuc;

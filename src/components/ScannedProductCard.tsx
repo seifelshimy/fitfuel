@@ -1,7 +1,15 @@
+// Mohamed Salim: the scan result card (Phase 2 pixel restyle).
+// A scanned tub is shown as "loot": a rarity-style border from its category, a
+// verified / external tag, and segmented stat bars for its macros.
+
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { ScannedSupplement } from '@/models/fitness';
-import { colors, radius, spacing, typography } from '@/theme';
+import { categoryAccent, colors, fonts, spacing, typography } from '@/theme';
+import { proteinPer100Kcal, scanStats } from '@/utils/scanStats';
+import { PixelBar } from './PixelBar';
+import { PixelCard } from './PixelCard';
+import { Tag } from './Tag';
 
 interface Props {
   product: ScannedSupplement;
@@ -9,82 +17,72 @@ interface Props {
 
 export function ScannedProductCard({ product }: Props) {
   const verified = product.isAuthenticFitFuelPartner;
-
-  const macros = [
-    { label: 'Calories', value: `${product.caloriesPerServing}`, unit: 'kcal' },
-    { label: 'Protein', value: `${product.proteinGrams}`, unit: 'g' },
-    { label: 'Carbs', value: `${product.carbsGrams}`, unit: 'g' },
-    { label: 'Fat', value: `${product.fatGrams}`, unit: 'g' },
-  ];
+  const accent = categoryAccent[product.category] ?? colors.violet;
+  const stats = scanStats(product);
+  const density = proteinPer100Kcal(product);
 
   return (
-    <View style={styles.card}>
-      <View
-        style={[
-          styles.badge,
-          { backgroundColor: verified ? colors.accent : colors.surfaceMuted },
-        ]}
-      >
-        <Ionicons
-          name={verified ? 'shield-checkmark' : 'globe-outline'}
-          size={14}
-          color={verified ? colors.accentInk : colors.inkSoft}
+    <PixelCard borderColor={accent}>
+      <View style={styles.tags}>
+        <Tag
+          label={verified ? 'VERIFIED PARTNER' : 'OPEN FOOD FACTS'}
+          color={verified ? colors.success : colors.muted}
+          variant={verified ? 'solid' : 'outline'}
         />
-        <Text style={[styles.badgeText, { color: verified ? colors.accentInk : colors.inkSoft }]}>
-          {verified ? 'Verified FitFuel Partner' : 'External OpenFoodFacts Entry'}
-        </Text>
+        {density !== null ? (
+          <Tag label={`${density} G / 100 KCAL`} variant="outline" color={accent} />
+        ) : null}
       </View>
 
-      <View>
+      <View style={styles.heading}>
         <Text style={typography.label}>{product.brand}</Text>
         <Text style={typography.title}>{product.name}</Text>
-        <Text style={[typography.caption, styles.barcode]}>Barcode {product.barcode}</Text>
+        <Text style={styles.barcode}>Barcode {product.barcode}</Text>
       </View>
 
-      <Text style={typography.label}>Per serving</Text>
-      <View style={styles.macros}>
-        {macros.map((macro) => (
-          <View key={macro.label} style={styles.macro}>
-            <Text style={styles.macroValue}>
-              {macro.value}
-              <Text style={styles.macroUnit}> {macro.unit}</Text>
-            </Text>
-            <Text style={typography.caption}>{macro.label}</Text>
+      <Text style={[typography.label, styles.statsLabel]}>Per serving</Text>
+      {stats.map((stat) => (
+        <View key={stat.label} style={styles.statRow}>
+          <Text style={styles.statLabel}>{stat.label}</Text>
+          <View style={styles.statBar}>
+            <PixelBar
+              value={stat.fill}
+              segments={10}
+              color={accent}
+              accessibilityLabel={`${stat.label} ${stat.value}`}
+            />
           </View>
-        ))}
-      </View>
-    </View>
+          <Text style={styles.statValue}>{stat.value}</Text>
+        </View>
+      ))}
+
+      {!verified ? (
+        <View style={styles.note}>
+          <Ionicons name="information-circle-outline" size={15} color={colors.muted} />
+          <Text style={styles.noteText}>
+            Macros come from the public Open Food Facts database, so they may be incomplete.
+          </Text>
+        </View>
+      ) : null}
+    </PixelCard>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    gap: spacing.md,
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
+  heading: { gap: 2, marginBottom: spacing.md },
+  barcode: { fontFamily: fonts.mono, fontSize: 12, color: colors.muted, marginTop: spacing.xs },
+  statsLabel: { marginBottom: spacing.sm },
+  statRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
+  statLabel: { width: 64, fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.inkSoft },
+  statBar: { flex: 1 },
+  statValue: {
+    width: 56,
+    textAlign: 'right',
+    fontFamily: fonts.pixel,
+    fontSize: 14,
+    color: colors.ink,
   },
-  badge: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-  },
-  badgeText: { fontSize: 12, fontWeight: '700' },
-  barcode: { marginTop: spacing.xs },
-  macros: { flexDirection: 'row', gap: spacing.sm },
-  macro: {
-    flex: 1,
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-  },
-  macroValue: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  macroUnit: { fontSize: 12, fontWeight: '500', color: colors.muted },
+  note: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  noteText: { flex: 1, fontFamily: fonts.body, fontSize: 12, color: colors.muted, lineHeight: 17 },
 });

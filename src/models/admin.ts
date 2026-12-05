@@ -14,9 +14,15 @@ export const ORDER_STATUSES: { id: OrderStatus; label: string }[] = [
   { id: 'cancelled', label: 'Cancelled' },
 ];
 
-/** An order as the store owner sees it in the list. */
+/** The four tabs of the Control room. */
+export type ControlTab = 'products' | 'orders' | 'stock' | 'tools';
+
+/** An order as the store owner sees it in the list (read from Firestore "orders"). */
 export interface AdminOrder {
   id: string;
+  /** Short number shown to people, e.g. "FF-1042". */
+  reference?: string;
+  userId?: string;
   customerName: string;
   itemCount: number;
   total: number;     // EGP
@@ -33,4 +39,4 @@ export interface NewProductInput {
   sizeLabel: string;
   description: string;
   nutrition: NutritionFacts; // Ahmed's type from product.ts, so the shapes always match
-}
+}

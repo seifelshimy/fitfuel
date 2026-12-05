@@ -1,9 +1,15 @@
-// Orders screen ViewModel: order history, simulated status updates and receipts.
+// Orders screen ViewModel (Saif Nasr, 242769): the signed-in customer's order
+// history from Firestore, plus receipts.
+//
+// Phase 2: order status is no longer changed from this screen. The Firestore
+// rules allow only an admin to update an order, so the status shown here is
+// whatever Seif's Control room has set. Pull to refresh to pick up a change.
 
 import { useCallback, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useAuth } from '@/context/AuthContext';
 import type { Order } from '@/models/order';
-import { advanceOrderStatus, getOrders } from '@/services/orderService';
+import { getOrders } from '@/services/orderService';
 import { readOrderReceipt } from '@/services/receiptService';
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -12,12 +18,11 @@ function errorMessage(error: unknown, fallback: string): string {
 
 export function useOrdersViewModel() {
   const { placed } = useLocalSearchParams<{ placed?: string }>();
+  const { user, status } = useAuth();
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   const [receiptText, setReceiptText] = useState<string | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
@@ -25,35 +30,28 @@ export function useOrdersViewModel() {
   const [isReceiptLoading, setIsReceiptLoading] = useState(false);
 
   const reloadOrders = useCallback(async () => {
+    if (!user) {
+      setOrders([]);
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
-      setOrders(await getOrders());
+      setOrders(await getOrders(user.uid));
     } catch (loadError) {
       setError(errorMessage(loadError, 'We couldn’t load your orders.'));
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [user]);
 
-  // Reload whenever the tab gains focus so a just-placed order appears.
+  // Reload whenever the screen gains focus so a just-placed order appears.
   useFocusEffect(
     useCallback(() => {
       void reloadOrders();
     }, [reloadOrders]),
   );
-
-  const stepOrderStatus = useCallback(async (orderId: string) => {
-    setUpdatingOrderId(orderId);
-    setActionError(null);
-    try {
-      setOrders(await advanceOrderStatus(orderId));
-    } catch (stepError) {
-      setActionError(errorMessage(stepError, 'We couldn’t update this order.'));
-    } finally {
-      setUpdatingOrderId(null);
-    }
-  }, []);
 
   const getReceipt = useCallback((fileName: string) => readOrderReceipt(fileName), []);
 
@@ -64,7 +62,7 @@ export function useOrdersViewModel() {
       setReceiptError(null);
 
       if (!order.receiptFileName) {
-        setReceiptError('No receipt was saved for this order.');
+        setReceiptError('No receipt was saved on this device for this order.');
         return;
       }
 
@@ -80,20 +78,15 @@ export function useOrdersViewModel() {
     [getReceipt],
   );
 
-  const closeReceipt = useCallback(() => {
-    setIsReceiptVisible(false);
-  }, []);
+  const closeReceipt = useCallback(() => setIsReceiptVisible(false), []);
 
   return {
     orders,
-    isLoading,
+    isLoading: isLoading || status === 'loading',
     error,
-    actionError,
     isEmpty: !isLoading && !error && orders.length === 0,
-    placedOrderId: typeof placed === 'string' ? placed : null,
-    updatingOrderId,
+    placedOrderNumber: typeof placed === 'string' ? placed : null,
     reloadOrders,
-    stepOrderStatus,
     getReceipt,
     receiptText,
     receiptError,

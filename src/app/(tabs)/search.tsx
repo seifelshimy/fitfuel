@@ -1,4 +1,6 @@
 // View: Search & filter screen (Ahmed Mohamed).
+// Phase 2 restyle: pixel search bar, lime filter button, category chips in the
+// category colours and loot-card results. Logic is in useSearchViewModel.
 
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -9,6 +11,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,9 +24,11 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { ProductCard } from '@/components/ProductCard';
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateViews';
 import { CATEGORIES, Category, GOALS, SORT_OPTIONS } from '@/models/product';
-import { colors, radius, spacing, typography } from '@/theme';
+import { categoryAccent, colors, fonts, spacing, typography } from '@/theme';
 import { formatPrice } from '@/utils/format';
 import { MAX_QUERY_LENGTH } from '@/utils/productFilters';
+import { stockBadge } from '@/utils/shopLabels';
+import { Tag } from '@/components/Tag';
 import { useSearchViewModel } from '@/viewmodels/useSearchViewModel';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -47,8 +52,8 @@ export default function SearchScreen() {
   }, [vm.filters.category]);
 
   const f = vm.filters;
+  // The category has its own chip row, so it is not repeated here.
   const activeChips: { key: keyof typeof f; label: string }[] = [];
-  if (f.category) activeChips.push({ key: 'category', label: CATEGORIES.find((c) => c.id === f.category)!.label });
   if (f.goal) activeChips.push({ key: 'goal', label: GOALS.find((g) => g.id === f.goal)!.label });
   if (f.flavor) activeChips.push({ key: 'flavor', label: f.flavor });
   if (f.minPrice !== null) activeChips.push({ key: 'minPrice', label: `Min ${formatPrice(f.minPrice)}` });
@@ -77,20 +82,31 @@ export default function SearchScreen() {
         keyExtractor={(p) => p.id}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.list}
+        refreshControl={<RefreshControl refreshing={vm.refreshing} onRefresh={vm.refresh} tintColor={colors.accent} />}
         ListHeaderComponent={
-          <Text style={[typography.caption, styles.count]}>
+          <Text style={[typography.label, styles.count]}>
             {vm.hasCriteria
-              ? `${vm.results.length} ${vm.results.length === 1 ? 'result' : 'results'}`
-              : `All products · ${vm.results.length}`}
+              ? `${vm.results.length} ${vm.results.length === 1 ? 'item found' : 'items found'}`
+              : `All loot · ${vm.results.length}`}
           </Text>
         }
-        renderItem={({ item }) => (
-          <ProductCard
-            layout="row"
-            product={item}
-            onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id } })}
-          />
-        )}
+        renderItem={({ item }) => {
+          const badge = stockBadge(item);
+          return (
+            <View>
+              <ProductCard
+                layout="row"
+                product={item}
+                onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id } })}
+              />
+              {badge.label ? (
+                <View style={styles.stockTag} pointerEvents="none">
+                  <Tag label={badge.label} color={badge.level === 'out' ? colors.danger : colors.warning} />
+                </View>
+              ) : null}
+            </View>
+          );
+        }}
       />
     );
   };
@@ -128,7 +144,7 @@ export default function SearchScreen() {
           accessibilityRole="button"
           accessibilityLabel={`Filters${vm.activeFilterCount ? `, ${vm.activeFilterCount} active` : ''}`}
         >
-          <Ionicons name="options-outline" size={20} color={colors.surface} />
+          <Ionicons name="options-outline" size={20} color={colors.accentInk} />
           {vm.activeFilterCount > 0 ? (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{vm.activeFilterCount}</Text>
@@ -137,6 +153,25 @@ export default function SearchScreen() {
         </Pressable>
       </View>
       {vm.queryError ? <Text style={styles.errorText}>{vm.queryError}</Text> : null}
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.activeChips}
+        style={styles.categoryBar}
+        keyboardShouldPersistTaps="handled"
+      >
+        {CATEGORIES.map((c) => (
+          <Chip
+            key={c.id}
+            label={c.label}
+            icon={c.icon as IconName}
+            color={categoryAccent[c.id]}
+            selected={f.category === c.id}
+            onPress={() => vm.toggleCategory(c.id)}
+          />
+        ))}
+      </ScrollView>
 
       {activeChips.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.activeChips} style={styles.activeChipsBar}>
@@ -286,18 +321,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     height: 48,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
     backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.border,
   },
-  input: { flex: 1, marginLeft: spacing.sm, fontSize: 15, color: colors.ink, height: '100%' },
+  input: { flex: 1, marginLeft: spacing.sm, fontFamily: fonts.body, fontSize: 15, color: colors.ink, height: '100%' },
   inputError: { borderColor: colors.danger },
   filterBtn: {
     width: 48,
     height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
+    borderWidth: 2,
+    borderColor: colors.accentInk,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -307,21 +342,29 @@ const styles = StyleSheet.create({
     right: -4,
     minWidth: 20,
     height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.violet,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
     borderWidth: 2,
     borderColor: colors.background,
   },
-  badgeText: { fontSize: 11, fontWeight: '800', color: colors.accentInk },
-  errorText: { color: colors.danger, fontSize: 13, fontWeight: '600', marginTop: spacing.sm, paddingHorizontal: spacing.lg },
-  activeChipsBar: { flexGrow: 0, marginTop: spacing.md },
+  badgeText: { fontFamily: fonts.pixel, fontSize: 11, color: colors.ink },
+  errorText: {
+    color: colors.danger,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 13,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  categoryBar: { flexGrow: 0, marginTop: spacing.md },
+  activeChipsBar: { flexGrow: 0 },
   activeChips: { paddingHorizontal: spacing.lg },
   body: { flex: 1 },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
   count: { marginTop: spacing.md, marginBottom: spacing.md },
+  // "ONLY 3 LEFT" / "SOLD OUT" in the top-right corner of a result card.
+  stockTag: { position: 'absolute', top: spacing.sm, right: spacing.lg },
   sheet: { flex: 1, backgroundColor: colors.background },
   sheetHeader: {
     flexDirection: 'row',
@@ -329,23 +372,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 2,
     borderBottomColor: colors.border,
   },
-  reset: { fontSize: 15, fontWeight: '700', color: colors.inkSoft, textDecorationLine: 'underline' },
+  reset: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.accent },
   sheetContent: { padding: spacing.lg, paddingBottom: spacing.xxl },
   group: { marginBottom: spacing.xl },
   groupChips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
   priceRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: spacing.sm },
   priceField: { flex: 1 },
-  priceLabel: { fontSize: 12, color: colors.muted, marginBottom: spacing.xs, fontWeight: '600' },
+  priceLabel: { ...typography.caption, fontSize: 12, marginBottom: spacing.xs },
   priceInput: {
     height: 48,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.border,
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
+    fontFamily: fonts.body,
     fontSize: 15,
     color: colors.ink,
   },
@@ -355,7 +398,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingBottom: spacing.md,
     backgroundColor: colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 2,
     borderTopColor: colors.border,
   },
 });

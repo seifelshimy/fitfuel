@@ -10,7 +10,7 @@ Course project for Mobile Application Development (25CSCI38H).
 | Ahmed Mohamed | 234808 | `ahmed_234808` | Home, Product details, Search & filter, plus the shared project base |
 | Mohamed Salim | 245657 | `mohamed_245657` | Fitness profile, Goals & recommendations, Barcode scanner |
 | Saif Nasr | 242769 | `saif_242769` | Cart, Checkout, Orders |
-| Seif Elshimy | 221856 | `seifelshimy_221856` | Wishlist & reviews, Reminders, Admin panel |
+| Seif Elshimy | 221856 | `seifelshimy_221856` | Wishlist & reviews, Daily quests (Reminders), Control room (Admin), plus the Phase 2 GUI base, login and Firebase |
 
 Each member works on their own branch. Work reaches `develop` through pull requests, and `develop` is merged into `main` at the end of each phase.
 
@@ -26,7 +26,7 @@ npx expo start           # scan the QR code with Expo Go, or press w for web
 | --- | --- |
 | `npx expo start` | Start the dev server (Expo Go, Android, iOS, web) |
 | `npm run typecheck` | Type check (`tsc --noEmit`) |
-| `npm test` | Run all 90 unit tests (`jest`) |
+| `npm test` | Run all unit tests (`jest`, 226 at the end of Phase 2) |
 
 Never commit `.env`. It is in `.gitignore`; commit `.env.example` instead.
 
@@ -120,108 +120,64 @@ Unit tests live in `__tests__/fitnessCalculator.test.ts` and
 
 ## Saif Nasr
 
-### Run it
+Stack (cart), Checkout and Orders. Phase 2 details: `docs/PHASE2_SAIF_REPORT.md`.
 
-```bash
-npm install
-cp .env.example .env     # optional: add the Google Maps / Firebase keys
-npx expo start           # scan the QR code with Expo Go, or press w for web
-```
-
-| Command | What it does |
-| --- | --- |
-| `npx expo start` | Start the dev server (Expo Go, Android, iOS, web) |
-| `npx expo start --web` | Run in the browser |
-| `npx tsc --noEmit` / `npm run typecheck` | Type check |
-| `npx jest` / `npm test` | Run the unit tests |
-
-The app opens on the Cart tab (`/` redirects to `/(tabs)/cart`). The first launch seeds two sample cart items and one past order, so every screen can be tested right away.
-
-#### Environment variables (all optional)
+### Environment variables
 
 | Variable | Used for | Without it |
 | --- | --- | --- |
-| `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` | Turning the delivery pin into a street address (Google Geocoding API) | Falls back to the device geocoder, then a readable "near <area>, Cairo" address |
-| `EXPO_PUBLIC_FIREBASE_PROJECT_ID` | Syncing new orders to Cloud Firestore over REST | Orders are kept on the device only |
-| `EXPO_PUBLIC_FIREBASE_API_KEY` | Sent as `?key=` with the Firestore request | The request is sent without a key |
+| `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Geocoding: typed address → pin on the map, and GPS → City and Street | Falls back to the device geocoder; the order still uses the typed address |
+| `EXPO_PUBLIC_FIREBASE_*` | Saving orders to Cloud Firestore (Seif's `src/services/firebase.ts`) | Orders cannot be placed; sign-in is not available either |
 
 Never commit `.env`. It is already in `.gitignore`; commit `.env.example` instead.
 
 ### Saif's screens
 
-#### 1. Cart: `src/app/(tabs)/cart.tsx`
+#### 1. Stack (cart): `src/app/(tabs)/cart.tsx`
 
-- Cart items with brand, name, flavor, size, price, a quantity stepper (limited to 1 through the stock) and a remove button
+- “Your stack”: each item a `PixelCard` with its category colour, gold pixel prices and a quantity stepper (light buzz on every + and −)
 - Promo codes: `FITFUEL10` (10% off from EGP 500) and `GAINZ20` (20% off from EGP 1,500). `EXPIRED50` shows the "expired" error.
-- Order summary with subtotal, discount, delivery (EGP 50, or free from EGP 2,000) and total
-- The tab icon shows a live item count badge
-- Loading, empty (with "Restore sample items") and error states
+- Combo bonus: a protein + a creatine in one stack takes 5% off, with a gold “Combo unlocked!” card and one success buzz
+- Order summary with subtotal, promo, combo, delivery (EGP 50, or free from EGP 2,000) and total
+- Loading, error and empty states (“Your stack is empty” with **Browse the shop**)
 
 #### 2. Checkout: `src/app/checkout.tsx`
 
-- **Delivery location**
-  - On iOS and Android, an interactive map from `react-native-maps`: tap to drop the pin, or drag it
-  - On every platform, the "Delivery Pin & Coordinates Selector" card, with:
-    - Quick Cairo areas: New Cairo / Fifth Settlement, Nasr City, Maadi, Zamalek, Heliopolis, Sheikh Zayed
-    - Latitude and longitude buttons that move the pin about 110 m per tap
-    - A "Use My Current GPS Location" button
-  - A banner that shows the resolved street address
-- **Recipient details:** full name, Egyptian mobile number, and building/floor notes
-- **Payment:** cash on delivery, or card in Stripe test mode. Card payments ask for the last 4 digits; `0002` simulates a declined card.
-- Errors appear next to each field, and an empty-cart state is shown when there is nothing to check out
-- "Confirm Order" places the order, clears the cart and opens the Orders tab with a confirmation banner
+- **Delivery address (typed, no latitude/longitude on screen):**
+  - City / area picked from a list (New Cairo, Nasr City, Maadi, Zamalek, Heliopolis, Sheikh Zayed, 6th of October, Downtown Cairo, Mohandessin, Dokki)
+  - Street (5–120 characters), building number (1–10), floor (optional, 0–60), apartment (optional, up to 10), landmark / delivery notes (optional, up to 200)
+  - “Use my current location”: GPS + Google reverse geocoding fill City and Street, still editable
+  - “Find on map”: Google Geocoding shows the typed address as a pin on the map under the fields (iOS and Android)
+- **Recipient:** full name (letters and spaces, 3–60) and Egyptian mobile (01 + 9 digits)
+- **Payment:** cash on delivery, or a full card form in test mode — name on card, number (grouped in fours, Luhn check, card type shown while typing: Visa, Mastercard, Meeza, Amex), expiry (MM/YY, not in the past) and CVV (3 digits, 4 for Amex). `4242 4242 4242 4242` is approved, `4000 0000 0000 0002` is declined. No real money is charged.
+- Only `{ brand, last4 }` of the card is kept in the order; the full number and the CVV are never saved or sent.
+- Every field shows its own error; “Processing payment…” while paying; signed-in users only.
 
-#### 3. Orders: `src/app/(tabs)/orders.tsx`
+#### 3. Orders: `src/app/(tabs)/orders.tsx` (opened from the Me tab)
 
-- Each order card shows:
-  - Order ID, date and a status badge
-  - A 4-step progress bar: Pending, Confirmed, Out for delivery, Delivered
-  - Delivery address, payment method and total
-- "Simulate next status" moves an order to the next step
-- "View receipt" opens a modal with the exported text receipt
-- Pull to refresh, plus loading, empty and error states
+- `ScreenHeader` “Your orders” with a back button
+- Each order card: order number, date, status `Tag` (pending gold, confirmed violet, out for delivery green, delivered lime, cancelled red), a 4-step progress bar, the address as one line (“Bldg 12, Floor 3, Apt 8, South 90th St, New Cairo”), payment (e.g. “Visa •••• 4242 · Paid”) and total
+- The status is set by the store owner in the Control room; pull to refresh to see changes
+- “View receipt” opens the exported text receipt
+
+### Orders in Firestore
+
+`orderService.ts` saves each order with the Firebase SDK (`addDoc` on `getDb()`), only while the customer is signed in, with their `userId`. The fields the Control room reads are kept at the top level: `orderNumber`, `customerName`, `items`, `total`, `status`, `createdAt`. The address is one object `{ city, street, building, floor?, apartment?, landmark?, latitude?, longitude? }` with empty optional fields left out, because Firestore rejects `undefined`. If the save fails, the customer is told and the order is not shown as placed.
 
 ### Architecture (MVVM)
 
 | Layer | Files | Job |
 | --- | --- | --- |
-| Model | `src/models/order.ts` | Types: `CartItem`, `PromoCodeRule`, `CartTotals`, `DeliveryLocation`, `CheckoutFormInput`, `Order`, … |
-| Pure logic | `src/utils/cartPricing.ts`, `src/utils/checkoutValidation.ts` | Promo rules, totals, quantity limits and form validation. No React, so they are unit tested. |
-| Services | `src/services/cartService.ts`, `locationService.ts`, `orderService.ts`, `receiptService.ts` | The only code that touches AsyncStorage, `expo-location`, `expo-file-system`, Google Geocoding and Firestore. Every call is wrapped in `try/catch` and throws a readable `Error`. |
-| Shared state | `src/context/CartContext.tsx` | `CartProvider` / `useCart()`: items, totals, promo code and cart actions for every screen |
-| ViewModel | `src/viewmodels/useCartViewModel.ts`, `useCheckoutViewModel.ts`, `useOrdersViewModel.ts` | One hook per screen: UI state, validation, and calls into services |
-| View | `src/app/…`, `src/components/CartItemCard.tsx`, `OrderStatusCard.tsx`, `LocationPicker.tsx`, `DeliveryMap(.native).tsx` | Render ViewModel output only |
-
-Screens never import from `src/services/`. For example, the Orders screen opens a receipt through `vm.getReceipt(fileName)`, and only the ViewModel calls `readOrderReceipt`.
-
-```
-src/
-  app/
-    _layout.tsx         # Stack inside CartProvider: (tabs) + checkout
-    index.tsx           # Redirects / to /(tabs)/cart
-    checkout.tsx        # Screen 2
-    (tabs)/
-      _layout.tsx       # Cart (with badge) and Orders tabs
-      cart.tsx          # Screen 1
-      orders.tsx        # Screen 3
-  components/           # CartItemCard, OrderStatusCard, LocationPicker, DeliveryMap, shared base
-  context/              # CartContext
-  viewmodels/           # one hook per screen
-  models/               # order.ts
-  services/             # storage, location, orders, receipts
-  utils/                # cartPricing, checkoutValidation, format
-  theme/                # colors, spacing, typography, radius
-__tests__/              # cartPricing.test.ts, checkoutValidation.test.ts
-```
+| Model | `src/models/order.ts` | Types and helpers: `CartItem`, `CartTotals`, `AddressForm`, `DeliveryAddress`, `CardSummary`, `Order`, `toDeliveryAddress`, `formatDeliveryAddress` |
+| Pure logic | `src/utils/cartPricing.ts`, `src/utils/checkoutValidation.ts` | Promo, combo and totals; every checkout rule. No React, so they are unit tested. |
+| Services | `cartService.ts`, `locationService.ts`, `orderService.ts`, `receiptService.ts` | AsyncStorage, `expo-location`, Google Geocoding, Firestore and receipt files, each in `try/catch` with a readable message |
+| Shared state | `src/context/CartContext.tsx` | `useCart()`: items, totals, promo code and cart actions |
+| ViewModel | `useCartViewModel.ts`, `useCheckoutViewModel.ts`, `useOrdersViewModel.ts` | UI state, validation, haptics and calls into services |
+| View | `cart.tsx`, `checkout.tsx`, `orders.tsx`, `CartItemCard.tsx`, `OrderStatusCard.tsx`, `DeliveryMap(.native).tsx` | Render ViewModel output only |
 
 #### Keeping the map safe on web and Expo Go
 
-`react-native-maps` has no web support. The map is split by platform:
-
-- `DeliveryMap.native.tsx` is bundled for iOS and Android only. It wraps the map in an error boundary, so if the native map module is missing the screen still works through the selector card.
-- `DeliveryMap.tsx` is the web version. It never imports `react-native-maps`.
-
-The checkout screen also only renders the map when `Platform.OS !== 'web'`. A web export was checked to make sure it contains no map code.
+`react-native-maps` has no web support, so `DeliveryMap.native.tsx` (iOS and Android, inside an error boundary) and `DeliveryMap.tsx` (web, never imports the map) are split by platform, and the checkout only renders the map when `Platform.OS !== 'web'`.
 
 ### Storage keys
 
@@ -229,24 +185,51 @@ The checkout screen also only renders the map when `Platform.OS !== 'web'`. A we
 | --- | --- |
 | `@fitfuel_cart_items_v1` | Cart items |
 | `@fitfuel_cart_promo_v1` | Applied promo code |
-| `@fitfuel_orders_v1` | Order history |
-| `@fitfuel_receipt_v1_<file>` | Receipt text on web. Native devices write `receipt-<orderId>.txt` to the document directory. |
-
-To reset the demo data, clear the app's storage (or site data on web).
+| `@fitfuel_orders_v1` | Offline copy of the order history |
+| `@fitfuel_receipt_v1_<file>` | Receipt text on web. Native devices write `receipt-<orderNumber>.txt` to the document directory. |
 
 ### Tests
 
-Saif's two test files hold 48 of the project's 90 unit tests (config in `jest.config.js`):
+Saif's two test files hold 90 unit tests (config in `jest.config.js`):
 
-- **`__tests__/cartPricing.test.ts`**
-  - `clampQuantity`
-  - `validatePromoCode`: `FITFUEL10`, `GAINZ20`, `EXPIRED50`, minimum subtotals, unknown and malformed codes
-  - `calculateCartTotals`: subtotal, discount, and the EGP 2,000 free-delivery threshold
-- **`__tests__/checkoutValidation.test.ts`**
-  - `isValidEgyptianPhone`
-  - `isValidDeliveryLocation`
-  - `validateCheckoutForm`: empty cart, invalid phone, missing map pin, Stripe card digits
+- **`__tests__/cartPricing.test.ts`** (33): `clampQuantity`, `validatePromoCode`, `calculateCartTotals` (discounts and the EGP 2,000 free-delivery threshold) and the protein + creatine combo bonus
+- **`__tests__/checkoutValidation.test.ts`** (57): phone, names, Luhn, card type, expiry, CVV (incl. Amex), every address rule, the address object and its one-line format, `{ brand, last4 }` only, and the whole form
 
 ### Git workflow
 
 Work is committed on the `saif_242769` branch from Saif's own GitHub account, then merged into `develop` through a pull request.
+
+## Seif Elshimy
+
+### Screens
+
+| Screen | File | Reached from |
+| --- | --- | --- |
+| Wishlist | `src/app/(tabs)/wishlist.tsx` | Me hub, and the ♡ on Product details |
+| Write a review | `src/app/review/[productId].tsx` | Product details and Wishlist |
+| Daily quests (Phase 1: Reminders) | `src/app/(tabs)/reminders.tsx` | Me hub, or tapping a quest notification |
+| Control room (Phase 1: Admin panel) | `src/app/(tabs)/admin.tsx` | **Control** tab, admin accounts only |
+| Log in / Sign up | `src/app/(auth)/login.tsx`, `sign-up.tsx` | Guest header, Me hub, or any login-only screen |
+| Me hub | `src/app/(tabs)/me.tsx` | **Me** tab |
+| Loading screen | `src/components/LoadingScreen.tsx` | App start |
+
+### Phase 2: GUI base (used by every screen)
+
+- Theme in `src/theme/index.ts`: colours, fonts (Pixelify Sans, Space Grotesk, JetBrains Mono), spacing and typography. **No screen hard-codes a colour.**
+- Shared components: `PixelCard`, `PixelBar`, `Tag`, `PrimaryButton`, `Chip`, `FormField`, `ScreenHeader` (back button), `SectionHeader`, `StateViews`, and `ProductThumb` (the pixel-art supplement tub used for every product picture).
+- 5-tab navigation (Home, Search, raised Scan, Stack, Me). Other screens are hidden tabs opened from the Me hub; `backBehavior="history"` makes the back button return to the previous screen.
+- Haptics helper in `src/utils/haptics.ts`.
+
+### Phase 2: features
+
+- **Login:** Firebase email/password (`authService.ts`, `AuthContext.tsx`). Guests can browse; checkout, orders, profile, recommendations, wishlist, quests and reviews need login. The role (`customer` / `admin`) is stored in `users/{uid}`.
+- **Security rules:** `firestore.rules`. Users can only change their own data; only admins write products and order status.
+- **Control room:** Products, Orders, Stock and Tools tabs, saved in Firestore (`adminService.ts`). Seeds the starting products the first time an admin opens it.
+- **Daily quests:** streak, XP and levels (`utils/quests.ts`), add a streak (today) or a quest (repeating), undo, a today progress bar, and local notifications with `expo-notifications` that open the screen when tapped (`notificationService.ts`). Saved per account with AsyncStorage.
+- **Reviews:** Firestore, one per user per product (document id `productId_uid`).
+- **Wishlist:** AsyncStorage, one list per account.
+
+### Tests
+
+`__tests__/authValidation.test.ts`, `loot.test.ts`, `stock.test.ts`, `quests.test.ts` (streak, XP, undo, reconcile).
+

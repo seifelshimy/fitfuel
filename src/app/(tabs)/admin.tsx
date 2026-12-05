@@ -1,6 +1,8 @@
-// View: Admin panel (Seif Elshimy).
-// For the store owner: add, edit and delete products, mark stock,
-// and change order status.
+// View: Control room (Seif Elshimy), the store owner's admin area.
+// Only admin accounts get this tab (see (tabs)/_layout.tsx), and Firestore rules
+// refuse these writes from anyone else. Console look from the Phase 2 mockup.
+// Four tabs: Products, Orders, Stock and Tools. Only renders what
+// useAdminViewModel gives it.
 
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -11,7 +13,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,43 +23,92 @@ import { Chip } from '@/components/Chip';
 import { FormField } from '@/components/FormField';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateViews';
-import { AdminOrder, ORDER_STATUSES } from '@/models/admin';
+import { AdminOrder, ControlTab, ORDER_STATUSES, OrderStatus } from '@/models/admin';
 import { CATEGORIES, Product, startingPrice } from '@/models/product';
-import { colors, radius, spacing, typography } from '@/theme';
+import { categoryAccent, colors, fonts, spacing, typography } from '@/theme';
 import { formatPrice } from '@/utils/format';
+import { stockLevel } from '@/utils/stock';
 import { AdminViewModel, useAdminViewModel } from '@/viewmodels/useAdminViewModel';
 
-export default function AdminScreen() {
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+const TABS: { id: ControlTab; label: string }[] = [
+  { id: 'products', label: 'PRODUCTS' },
+  { id: 'orders', label: 'ORDERS' },
+  { id: 'stock', label: 'STOCK' },
+  { id: 'tools', label: 'TOOLS' },
+];
+
+const STATUS_COLOR: Record<OrderStatus, string> = {
+  pending: colors.gold,
+  confirmed: colors.violetSoft,
+  out_for_delivery: colors.success,
+  delivered: colors.accent,
+  cancelled: colors.danger,
+};
+
+const LEVEL = {
+  out: { label: 'SOLD OUT', color: colors.danger },
+  low: { label: 'LOW', color: colors.warning },
+  ok: { label: 'IN STOCK', color: colors.accent },
+} as const;
+
+export default function ControlRoomScreen() {
   const vm = useAdminViewModel();
+  const badge = (tab: ControlTab) =>
+    tab === 'orders' ? vm.stats.openOrders : tab === 'stock' ? vm.stats.lowStock + vm.stats.soldOut : null;
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <View style={styles.header}>
-        <Text style={typography.display}>Admin panel</Text>
-        <Text style={[typography.caption, styles.subtitle]}>Store owner tools</Text>
-        <View style={styles.switcher}>
-          <Chip
-            label={`Products${vm.soldOutCount ? ` · ${vm.soldOutCount} sold out` : ''}`}
-            selected={vm.section === 'products'}
-            onPress={() => vm.setSection('products')}
-          />
-          <Chip
-            label={`Orders${vm.openOrderCount ? ` · ${vm.openOrderCount} open` : ''}`}
-            selected={vm.section === 'orders'}
-            onPress={() => vm.setSection('orders')}
-          />
+        <View style={styles.headerRow}>
+          <Text style={styles.title} accessibilityRole="header">
+            Control room
+          </Text>
+          <Text style={styles.online}>● ONLINE</Text>
+        </View>
+        <Text style={styles.prompt}>store-owner@fitfuel ~ $ {vm.section}</Text>
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {TABS.map((t) => {
+            const selected = vm.section === t.id;
+            const count = badge(t.id);
+            return (
+              <Pressable
+                key={t.id}
+                onPress={() => vm.setSection(t.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                style={[styles.tab, selected && styles.tabSelected]}
+              >
+                <Text style={[styles.tabText, selected && styles.tabTextSelected]} numberOfLines={1}>
+                  {t.label}
+                  {count ? ` [${count}]` : ''}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       </View>
 
-      {vm.actionError && !vm.formOpen ? <Text style={styles.banner}>{vm.actionError}</Text> : null}
+      {vm.actionError && !vm.formOpen ? (
+        <View style={styles.errorBanner} accessibilityRole="alert">
+          <Ionicons name="alert-circle" size={16} color={colors.danger} />
+          <Text style={styles.errorBannerText}>{vm.actionError}</Text>
+        </View>
+      ) : null}
 
-      {vm.section === 'products' ? <ProductsSection vm={vm} /> : <OrdersSection vm={vm} />}
+      {vm.section === 'products' ? <ProductsTab vm={vm} /> : null}
+      {vm.section === 'orders' ? <OrdersTab vm={vm} /> : null}
+      {vm.section === 'stock' ? <StockTab vm={vm} /> : null}
+      {vm.section === 'tools' ? <ToolsTab vm={vm} /> : null}
       <ProductForm vm={vm} />
     </SafeAreaView>
   );
 }
 
-function ProductsSection({ vm }: { vm: AdminViewModel }) {
+// ---------- Products ----------
+
+function ProductsTab({ vm }: { vm: AdminViewModel }) {
   if (vm.productsStatus === 'loading') return <LoadingState message="Loading products…" />;
   if (vm.productsStatus === 'error') return <ErrorState message={vm.productsError ?? ''} onRetry={vm.retryProducts} />;
 
@@ -64,7 +117,7 @@ function ProductsSection({ vm }: { vm: AdminViewModel }) {
       data={vm.products}
       keyExtractor={(item) => item.id}
       contentContainerStyle={styles.list}
-      ListHeaderComponent={<PrimaryButton label="Add product" icon="add" variant="accent" onPress={vm.openCreate} />}
+      ListHeaderComponent={<PrimaryButton label="$ add-product --new" icon="add" onPress={vm.openCreate} />}
       ListEmptyComponent={<EmptyState icon="cube-outline" title="No products yet" message="Add your first product." />}
       renderItem={({ item }) => (
         <ProductRow
@@ -81,30 +134,25 @@ function ProductsSection({ vm }: { vm: AdminViewModel }) {
 function ProductRow(props: { product: Product; busy: boolean; onEdit: () => void; onToggleStock: () => void }) {
   const { product, busy } = props;
   const category = CATEGORIES.find((c) => c.id === product.category)?.label ?? product.category;
+  const level = LEVEL[stockLevel(product.stockCount, product.inStock)];
   return (
-    <View style={[styles.card, styles.productCard]}>
-      <View style={styles.productTop}>
-        <View style={styles.cardBody}>
-          <Text style={typography.label}>{product.brand}</Text>
-          <Text style={typography.subtitle} numberOfLines={1}>
+    <View style={[styles.row, { borderLeftColor: categoryAccent[product.category] ?? colors.border }]}>
+      <View style={styles.rowTop}>
+        <View style={styles.rowBody}>
+          <Text style={styles.rowTitle} numberOfLines={1}>
             {product.name}
           </Text>
-          <Text style={typography.caption}>
-            {formatPrice(startingPrice(product))} · {category}
+          <Text style={styles.rowMeta}>
+            {product.brand} · {category} · {formatPrice(startingPrice(product))}
           </Text>
         </View>
-        <View style={[styles.badge, { backgroundColor: product.inStock ? '#E3F3E8' : colors.dangerSoft }]}>
-          <Text style={[styles.badgeText, { color: product.inStock ? colors.success : colors.danger }]}>
-            {product.inStock ? 'In stock' : 'Sold out'}
-          </Text>
-        </View>
+        <Text style={[styles.pill, { color: level.color, borderColor: level.color }]}>{level.label}</Text>
       </View>
-
       <View style={styles.rowButtons}>
-        <SmallButton icon="create-outline" label="Edit" onPress={props.onEdit} disabled={busy} />
-        <SmallButton
+        <ConsoleButton icon="create-outline" label="edit" onPress={props.onEdit} disabled={busy} />
+        <ConsoleButton
           icon={product.inStock ? 'remove-circle-outline' : 'add-circle-outline'}
-          label={busy ? 'Saving…' : product.inStock ? 'Mark sold out' : 'Restock'}
+          label={busy ? 'saving…' : product.inStock ? 'mark sold out' : 'restock'}
           onPress={props.onToggleStock}
           disabled={busy}
         />
@@ -113,24 +161,24 @@ function ProductRow(props: { product: Product; busy: boolean; onEdit: () => void
   );
 }
 
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
-
-function SmallButton(props: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
+function ConsoleButton(props: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable
       onPress={props.onPress}
       disabled={props.disabled}
       accessibilityRole="button"
       accessibilityLabel={props.label}
-      style={({ pressed }) => [styles.smallButton, (pressed || props.disabled) && { opacity: 0.5 }]}
+      style={({ pressed }) => [styles.consoleButton, (pressed || props.disabled) && styles.dim]}
     >
       <Ionicons name={props.icon} size={15} color={colors.ink} />
-      <Text style={styles.smallButtonText}>{props.label}</Text>
+      <Text style={styles.consoleButtonText}>{props.label}</Text>
     </Pressable>
   );
 }
 
-function OrdersSection({ vm }: { vm: AdminViewModel }) {
+// ---------- Orders ----------
+
+function OrdersTab({ vm }: { vm: AdminViewModel }) {
   if (vm.ordersStatus === 'loading') return <LoadingState message="Loading orders…" />;
   if (vm.ordersStatus === 'error') return <ErrorState message={vm.ordersError ?? ''} onRetry={vm.retryOrders} />;
 
@@ -139,29 +187,43 @@ function OrdersSection({ vm }: { vm: AdminViewModel }) {
       data={vm.orders}
       keyExtractor={(item) => item.id}
       contentContainerStyle={styles.list}
-      ListEmptyComponent={<EmptyState icon="receipt-outline" title="No orders yet" message="New orders will appear here." />}
+      ListEmptyComponent={
+        <EmptyState
+          icon="receipt-outline"
+          title="No orders yet"
+          message="Customers' orders appear here as soon as they check out."
+          actionLabel="Refresh"
+          onAction={vm.retryOrders}
+        />
+      }
       renderItem={({ item }) => <OrderCard order={item} busy={vm.busyId === item.id} vm={vm} />}
     />
   );
 }
 
 function OrderCard({ order, busy, vm }: { order: AdminOrder; busy: boolean; vm: AdminViewModel }) {
-  const date = new Date(order.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const date = new Date(order.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return (
-    <View style={[styles.card, styles.productCard]}>
-      <View style={styles.orderTop}>
-        <Text style={typography.subtitle}>{order.id}</Text>
-        <Text style={typography.caption}>{busy ? 'Updating…' : date}</Text>
+    <View style={[styles.row, { borderLeftColor: STATUS_COLOR[order.status] }]}>
+      <View style={styles.rowTop}>
+        <View style={styles.rowBody}>
+          <Text style={styles.rowTitle}>{order.reference ?? order.id}</Text>
+          <Text style={styles.rowMeta}>
+            {order.customerName} · {order.itemCount} {order.itemCount === 1 ? 'item' : 'items'} · {formatPrice(order.total)}
+          </Text>
+          <Text style={styles.rowMeta}>{busy ? 'updating…' : date}</Text>
+        </View>
+        <Text style={[styles.pill, { color: STATUS_COLOR[order.status], borderColor: STATUS_COLOR[order.status] }]}>
+          {ORDER_STATUSES.find((s) => s.id === order.status)?.label.toUpperCase()}
+        </Text>
       </View>
-      <Text style={typography.body}>
-        {order.customerName} · {order.itemCount} {order.itemCount === 1 ? 'item' : 'items'} · {formatPrice(order.total)}
-      </Text>
-      <Text style={[typography.label, styles.statusLabel]}>Status</Text>
+      <Text style={styles.smallLabel}>set status</Text>
       <View style={styles.chips}>
         {ORDER_STATUSES.map((s) => (
           <Chip
             key={s.id}
             label={s.label}
+            color={STATUS_COLOR[s.id]}
             selected={order.status === s.id}
             disabled={busy}
             onPress={() => vm.setOrderStatus(order, s.id)}
@@ -172,6 +234,136 @@ function OrderCard({ order, busy, vm }: { order: AdminOrder; busy: boolean; vm: 
   );
 }
 
+// ---------- Stock ----------
+
+function StockTab({ vm }: { vm: AdminViewModel }) {
+  if (vm.productsStatus === 'loading') return <LoadingState message="Loading stock…" />;
+  if (vm.productsStatus === 'error') return <ErrorState message={vm.productsError ?? ''} onRetry={vm.retryProducts} />;
+
+  return (
+    <FlatList
+      data={vm.stockList}
+      keyExtractor={(item) => item.id}
+      contentContainerStyle={styles.list}
+      keyboardShouldPersistTaps="handled"
+      ListHeaderComponent={
+        <Text style={styles.prompt}>
+          # sold out first · low = {vm.lowStockLimit} units or fewer · customers see "Only X left"
+        </Text>
+      }
+      ListEmptyComponent={<EmptyState icon="cube-outline" title="No products yet" />}
+      renderItem={({ item }) => {
+        const level = LEVEL[stockLevel(item.stockCount, item.inStock)];
+        const busy = vm.busyId === item.id;
+        const editing = vm.stockEditId === item.id;
+        return (
+          <View style={[styles.row, { borderLeftColor: level.color }]}>
+            <View style={styles.rowTop}>
+              <View style={styles.rowBody}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={[styles.rowMeta, { color: level.color }]}>{level.label}</Text>
+              </View>
+              {editing ? (
+                <View style={styles.stockEdit}>
+                  <TextInput
+                    value={vm.stockText}
+                    onChangeText={vm.setStockText}
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    autoFocus
+                    accessibilityLabel={`Units of ${item.name}`}
+                    style={[styles.stockInput, vm.stockError ? { borderColor: colors.danger } : null]}
+                    onSubmitEditing={vm.saveStockEdit}
+                  />
+                  <ConsoleButton icon="checkmark" label="save" onPress={vm.saveStockEdit} />
+                  <Pressable onPress={vm.cancelStockEdit} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={8}>
+                    <Ionicons name="close" size={20} color={colors.muted} />
+                  </Pressable>
+                </View>
+              ) : (
+                <View style={styles.stepper}>
+                  <Pressable
+                    onPress={() => vm.changeStock(item, -1)}
+                    disabled={busy || (item.stockCount ?? 0) <= 0}
+                    accessibilityRole="button"
+                    accessibilityLabel={`One less ${item.name}`}
+                    style={({ pressed }) => [styles.stepButton, (pressed || busy) && styles.dim]}
+                  >
+                    <Text style={styles.stepText}>−</Text>
+                  </Pressable>
+                  <Pressable onPress={() => vm.startStockEdit(item)} accessibilityRole="button" accessibilityLabel="Type a number of units">
+                    <Text style={styles.stockCount}>{busy ? '…' : item.stockCount ?? 0}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => vm.changeStock(item, 1)}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel={`One more ${item.name}`}
+                    style={({ pressed }) => [styles.stepButton, styles.stepPlus, (pressed || busy) && styles.dim]}
+                  >
+                    <Text style={[styles.stepText, { color: colors.accentInk }]}>+</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+            {editing && vm.stockError ? <Text style={styles.error}>{vm.stockError}</Text> : null}
+          </View>
+        );
+      }}
+    />
+  );
+}
+
+// ---------- Tools ----------
+
+function ToolsTab({ vm }: { vm: AdminViewModel }) {
+  const tiles = [
+    { label: 'ORDERS TODAY', value: vm.stats.ordersToday, color: colors.ink },
+    { label: 'OPEN ORDERS', value: vm.stats.openOrders, color: colors.gold },
+    { label: 'SOLD OUT', value: vm.stats.soldOut, color: colors.danger },
+    { label: 'LOW STOCK', value: vm.stats.lowStock, color: colors.warning },
+  ];
+  return (
+    <ScrollView contentContainerStyle={styles.list}>
+      <Text style={styles.prompt}>$ status --today</Text>
+      <View style={styles.tiles}>
+        {tiles.map((t) => (
+          <View key={t.label} style={styles.tile}>
+            <Text style={styles.tileLabel}>{t.label}</Text>
+            <Text style={[styles.tileValue, { color: t.color }]}>{t.value}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={styles.tile}>
+        <Text style={styles.tileLabel}>REVENUE (DELIVERED)</Text>
+        <Text style={[styles.tileValue, { color: colors.accent }]}>{formatPrice(vm.stats.revenueDelivered)}</Text>
+      </View>
+
+      <Text style={[styles.prompt, styles.toolsHeading]}>$ demo-tools</Text>
+      <View style={styles.row}>
+        <View style={styles.rowTop}>
+          <View style={styles.rowBody}>
+            <Text style={styles.rowTitle}>Simulate network errors</Text>
+            <Text style={styles.rowMeta}>Shop screens show their friendly error state (for the demo).</Text>
+          </View>
+          <Switch
+            value={vm.simulateErrors}
+            onValueChange={vm.toggleSimulateErrors}
+            trackColor={{ false: colors.border, true: colors.accentSoft }}
+            thumbColor={vm.simulateErrors ? colors.accent : colors.muted}
+            accessibilityLabel="Simulate network errors"
+          />
+        </View>
+      </View>
+      <PrimaryButton label="$ refresh --all" icon="refresh" variant="secondary" onPress={() => { vm.retryProducts(); vm.retryOrders(); }} />
+    </ScrollView>
+  );
+}
+
+// ---------- Product form (add / edit) ----------
+
 function ProductForm({ vm }: { vm: AdminViewModel }) {
   return (
     <Modal visible={vm.formOpen} animationType="slide" transparent onRequestClose={vm.closeForm}>
@@ -180,7 +372,7 @@ function ProductForm({ vm }: { vm: AdminViewModel }) {
         <View style={styles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled">
             <View style={styles.sheetHeader}>
-              <Text style={typography.title}>{vm.isEditing ? 'Edit product' : 'Add product'}</Text>
+              <Text style={styles.sheetTitle}>{vm.isEditing ? '$ edit-product' : '$ add-product'}</Text>
               <Pressable onPress={vm.closeForm} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
                 <Ionicons name="close" size={24} color={colors.ink} />
               </Pressable>
@@ -250,7 +442,7 @@ function ProductForm({ vm }: { vm: AdminViewModel }) {
               error={vm.errors.description}
             />
             
-            <Text style={[typography.subtitle, styles.sectionTitle]}>Nutrition facts (per serving)</Text>
+            <Text style={[styles.mono, styles.sectionTitle]}># nutrition facts (per serving)</Text>
             <FormField
               label="Serving size"
               value={vm.draft.nutrition.servingSize}
@@ -347,66 +539,55 @@ function ProductForm({ vm }: { vm: AdminViewModel }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm },
-  subtitle: { marginTop: spacing.xs },
-  switcher: { flexDirection: 'row', marginTop: spacing.md },
-  banner: {
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
-    color: colors.danger,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-  },
-  productCard: { gap: spacing.sm },
-  productTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  cardBody: { flex: 1, gap: 2 },
-  badge: { paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.sm },
-  badgeText: { fontSize: 12, fontWeight: '700' },
-  rowButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
-  smallButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  smallButtonText: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  orderTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  statusLabel: { marginTop: spacing.sm, marginBottom: spacing.xs },
+  screen: { flex: 1, backgroundColor: colors.consoleBg },
+  mono: { fontFamily: fonts.mono, color: colors.ink },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm, gap: spacing.xs },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { ...typography.display },
+  online: { fontFamily: fonts.monoBold, fontSize: 11, color: colors.accent, borderWidth: 1, borderColor: colors.accent, paddingHorizontal: 8, paddingVertical: 3 },
+  prompt: { fontFamily: fonts.mono, fontSize: 12, color: colors.muted },
+  tabs: { flexDirection: 'row', marginTop: spacing.md, borderWidth: 1, borderColor: colors.border },
+  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  tabSelected: { backgroundColor: colors.accent },
+  tabText: { fontFamily: fonts.monoBold, fontSize: 11, color: colors.ink },
+  tabTextSelected: { color: colors.accentInk },
+  errorBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginBottom: spacing.sm, padding: spacing.md, borderWidth: 1, borderColor: colors.danger, backgroundColor: colors.dangerSoft },
+  errorBannerText: { flex: 1, fontFamily: fonts.mono, fontSize: 12, color: colors.ink },
+  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl * 2, gap: spacing.md },
+  row: { borderWidth: 1, borderColor: colors.border, borderLeftWidth: 4, backgroundColor: colors.consoleSurface, padding: spacing.md, gap: spacing.sm },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  rowBody: { flex: 1, gap: 2 },
+  rowTitle: { fontFamily: fonts.monoBold, fontSize: 14, color: colors.ink },
+  rowMeta: { fontFamily: fonts.mono, fontSize: 11, color: colors.muted },
+  pill: { fontFamily: fonts.monoBold, fontSize: 10, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 3, overflow: 'hidden' },
+  rowButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  consoleButton: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 40, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md },
+  consoleButtonText: { fontFamily: fonts.mono, fontSize: 12, color: colors.ink },
+  dim: { opacity: 0.45 },
+  smallLabel: { fontFamily: fonts.mono, fontSize: 11, color: colors.muted, marginTop: spacing.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    padding: spacing.lg,
-    maxHeight: '92%',
-  },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stepButton: { width: 40, height: 40, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  stepPlus: { backgroundColor: colors.accent, borderColor: colors.accent },
+  stepText: { fontFamily: fonts.monoBold, fontSize: 18, color: colors.ink },
+  stockCount: { fontFamily: fonts.monoBold, fontSize: 18, color: colors.ink, minWidth: 44, textAlign: 'center', textDecorationLine: 'underline' },
+  stockEdit: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stockInput: { width: 70, height: 40, borderWidth: 2, borderColor: colors.accent, color: colors.ink, fontFamily: fonts.monoBold, fontSize: 16, textAlign: 'center' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  tile: { flexGrow: 1, flexBasis: '45%', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.consoleSurface, padding: spacing.md, gap: spacing.xs },
+  tileLabel: { fontFamily: fonts.mono, fontSize: 10, color: colors.muted },
+  tileValue: { fontFamily: fonts.monoBold, fontSize: 24 },
+  toolsHeading: { marginTop: spacing.lg },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
+  sheet: { backgroundColor: colors.surface, borderTopWidth: 2, borderTopColor: colors.accent, padding: spacing.lg, maxHeight: '92%' },
   sheetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-sectionTitle: { marginTop: spacing.xxl },
+  sheetTitle: { fontFamily: fonts.monoBold, fontSize: 18, color: colors.accent },
+  sectionTitle: { marginTop: spacing.xxl, fontSize: 13, color: colors.muted },
   fieldLabel: { marginTop: spacing.lg, marginBottom: spacing.sm },
   twoColumns: { flexDirection: 'row', gap: spacing.md },
   column: { flex: 1 },
-  error: { color: colors.danger, fontSize: 13, fontWeight: '600', marginTop: spacing.xs },
+  error: { fontFamily: fonts.bodyMedium, color: colors.danger, fontSize: 13, marginTop: spacing.xs },
   formButtons: { marginTop: spacing.xl },
-  deleteButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.lg,
-  },
-  deleteText: { color: colors.danger, fontWeight: '700', fontSize: 14 },
+  deleteButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, minHeight: 48, marginTop: spacing.md, marginBottom: spacing.lg },
+  deleteText: { fontFamily: fonts.monoBold, fontSize: 13, color: colors.danger },
 });

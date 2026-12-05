@@ -174,8 +174,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   chipActive: {
-    backgroundColor: colors.ink,
-    borderColor: colors.ink,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   chipText: {
     fontSize: 13,
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   chipTextActive: {
-    color: colors.surface,
+    color: colors.accentInk,
   },
   adjustRow: {
     flexDirection: 'row',
