@@ -12,6 +12,7 @@ import {
   ProfileValidationResult,
 } from '@/models/fitness';
 import { calculateDailyTargets, validateProfileForm } from '@/utils/fitnessCalculator';
+import { haptics } from '@/utils/haptics';
 
 function toFormInput(profile: FitnessProfile): FitnessProfileFormInput {
   return {
@@ -101,6 +102,7 @@ export function useProfileViewModel() {
     setErrors(result.errors);
     setConfirmation(null);
     if (!result.isValid) {
+      haptics.error();
       return;
     }
 
@@ -118,8 +120,10 @@ export function useProfileViewModel() {
         dietaryRestrictions: form.dietaryRestrictions,
       });
       setConfirmation('Profile saved. Your targets and recommendations are updated.');
+      haptics.success();
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Unable to save your fitness profile.');
+      haptics.error();
     } finally {
       setIsSaving(false);
     }
