@@ -1,4 +1,7 @@
-// Screen 3 (Saif): Orders. Order history with status tracking and receipts.
+// Screen 3 (Saif Nasr, 242769): Orders.
+// Phase 2: the list comes from Firestore for the signed-in customer. Status is
+// set by the store owner in the Control room, so this screen shows it and
+// refreshes rather than changing it.
 
 import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,7 +9,6 @@ import {
   ActivityIndicator,
   FlatList,
   Modal,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,12 +18,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OrderStatusCard } from '@/components/OrderStatusCard';
+import { PixelCard } from '@/components/PixelCard';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateViews';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, fonts, spacing, typography } from '@/theme';
 import { useOrdersViewModel } from '@/viewmodels/useOrdersViewModel';
-
-const MONOSPACE = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 export default function OrdersScreen() {
   const vm = useOrdersViewModel();
@@ -37,7 +39,7 @@ export default function OrdersScreen() {
       <EmptyState
         icon="receipt-outline"
         title="No orders yet"
-        message="Orders you place at checkout will appear here so you can track them."
+        message="Orders you place at checkout appear here so you can track them."
         actionLabel="Refresh"
         onAction={vm.reloadOrders}
       />
@@ -49,31 +51,33 @@ export default function OrdersScreen() {
         keyExtractor={(order) => order.id}
         contentContainerStyle={styles.content}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
-        refreshControl={<RefreshControl refreshing={vm.isLoading} onRefresh={vm.reloadOrders} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={vm.isLoading}
+            onRefresh={vm.reloadOrders}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+          />
+        }
         ListHeaderComponent={
-          <View style={styles.header}>
-            <Text style={typography.display}>Your orders</Text>
-            <Text style={typography.caption}>Track deliveries and open your receipts.</Text>
-            {vm.placedOrderId ? (
-              <View style={styles.successBanner}>
-                <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-                <Text style={styles.successText}>Order {vm.placedOrderId} placed. Thank you!</Text>
-              </View>
-            ) : null}
-            {vm.actionError ? (
-              <View style={styles.errorBanner} accessibilityRole="alert">
-                <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
-                <Text style={styles.errorText}>{vm.actionError}</Text>
-              </View>
+          <View>
+            <ScreenHeader title="Your orders" subtitle="Track deliveries and open your receipts." />
+            {vm.placedOrderNumber ? (
+              <PixelCard borderColor={colors.success} style={styles.banner}>
+                <View style={styles.bannerRow}>
+                  <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+                  <Text style={styles.successText}>
+                    Order {vm.placedOrderNumber} placed. Thank you!
+                  </Text>
+                </View>
+              </PixelCard>
             ) : null}
           </View>
         }
         renderItem={({ item }) => (
           <OrderStatusCard
             order={item}
-            isUpdating={vm.updatingOrderId === item.id}
-            isHighlighted={vm.placedOrderId === item.id}
-            onAdvanceStatus={() => vm.stepOrderStatus(item.id)}
+            isHighlighted={vm.placedOrderNumber === item.orderNumber}
             onViewReceipt={() => vm.openReceipt(item)}
           />
         )}
@@ -85,13 +89,15 @@ export default function OrdersScreen() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       {body}
 
-      <Modal
-        visible={vm.isReceiptVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={vm.closeReceipt}
-      >
+      <Modal visible={vm.isReceiptVisible} animationType="slide" transparent onRequestClose={vm.closeReceipt}>
         <View style={styles.backdrop}>
+          {/* Dimmed layer behind the sheet: theme colour + opacity instead of a hard-coded rgba. */}
+          <Pressable
+            style={styles.dim}
+            onPress={vm.closeReceipt}
+            accessibilityRole="button"
+            accessibilityLabel="Close receipt"
+          />
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}>
               <Text style={typography.title}>Receipt</Text>
@@ -107,7 +113,7 @@ export default function OrdersScreen() {
 
             {vm.isReceiptLoading ? (
               <View style={styles.receiptState}>
-                <ActivityIndicator color={colors.ink} />
+                <ActivityIndicator color={colors.accent} />
               </View>
             ) : vm.receiptError ? (
               <View style={styles.receiptState}>
@@ -130,89 +136,32 @@ export default function OrdersScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-  },
-  header: {
-    gap: spacing.xs,
-    marginBottom: spacing.lg,
-  },
-  separator: {
-    height: spacing.md,
-  },
-  successBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: '#E2F6D5',
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginTop: spacing.sm,
-  },
-  successText: {
-    flex: 1,
-    color: colors.success,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.dangerSoft,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginTop: spacing.sm,
-  },
-  errorText: {
-    flex: 1,
-    color: colors.danger,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(21, 23, 27, 0.45)',
-  },
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  separator: { height: spacing.md },
+  banner: { marginBottom: spacing.lg },
+  bannerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  successText: { flex: 1, fontFamily: fonts.pixelMedium, fontSize: 14, color: colors.success },
+  errorText: { flex: 1, color: colors.danger, fontFamily: fonts.bodyMedium, fontSize: 13 },
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
+  dim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.background, opacity: 0.8 },
   sheet: {
     maxHeight: '85%',
     backgroundColor: colors.background,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
+    borderTopWidth: 2,
+    borderColor: colors.border,
     padding: spacing.lg,
     paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  receiptState: {
-    minHeight: 160,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  receiptScroll: {
-    flexGrow: 0,
-  },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  receiptState: { minHeight: 160, alignItems: 'center', justifyContent: 'center' },
+  receiptScroll: { flexGrow: 0 },
   receiptPaper: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.border,
     padding: spacing.lg,
   },
-  receiptText: {
-    fontFamily: MONOSPACE,
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.ink,
-  },
+  receiptText: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 18, color: colors.ink },
 });
