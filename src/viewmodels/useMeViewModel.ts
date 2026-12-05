@@ -45,7 +45,8 @@ export function useMeViewModel() {
   const { wishlistIds } = useWishlist();
   const reminders = useAsyncData(() => reminderRepository.getAll(user?.uid ?? 'guest'), [user?.uid]);
   const questProgress = useAsyncData(() => reminderRepository.getProgress(user?.uid ?? 'guest'), [user?.uid]);
-  const orders = useAsyncData(() => getOrders(), []);
+  // Saif (Phase 2): orders are per signed-in user in Firestore, so pass the uid.
+  const orders = useAsyncData(() => getOrders(user?.uid ?? ''), [user?.uid]);
 
   // Counts change on other screens, so reload them every time Me comes back into view.
   const refreshCounts = useCallback(() => {

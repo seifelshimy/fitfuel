@@ -19,6 +19,7 @@ export const SAMPLE_CART_ITEMS: CartItem[] = [
     price: 1850,
     quantity: 1,
     stock: 12,
+    category: 'protein',
   },
   {
     id: 'muscleadd-micronized-creatine-unflavored-300g',
@@ -30,6 +31,7 @@ export const SAMPLE_CART_ITEMS: CartItem[] = [
     price: 950,
     quantity: 1,
     stock: 20,
+    category: 'creatine',
   },
 ];
 

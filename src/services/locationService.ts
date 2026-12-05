@@ -1,10 +1,20 @@
-// Device location and reverse geocoding for the checkout delivery pin.
-// Tries Google Maps Geocoding first, then the device geocoder, then a
-// readable Cairo fallback, so checkout works online, offline and on web.
+// Device location and Google Geocoding for checkout (Saif Nasr, 242769).
+//
+// Phase 2: the customer TYPES their address, so the main direction is now
+// forward geocoding (typed address -> coordinates) in geocodeAddress().
+// Reverse geocoding is kept for the "Use my current location" button, which
+// fills the typed fields in from GPS.
+// Each one tries Google Maps Geocoding first, then the device geocoder, then
+// a readable Cairo fallback, so checkout works online, offline and on web.
 
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
-import type { DeliveryLocation } from '@/models/order';
+import {
+  DELIVERY_CITIES,
+  formatDeliveryAddress,
+  type DeliveryAddress,
+  type DeliveryLocation,
+} from '@/models/order';
 
 export const CAIRO_DEFAULT_COORDS = { latitude: 30.0444, longitude: 31.2357 };
 
@@ -15,13 +25,21 @@ export interface AreaPreset {
   longitude: number;
 }
 
+/**
+ * One entry per city / area in DELIVERY_CITIES (same labels), with its centre.
+ * Used to centre the map and to turn a GPS position into a city from the list.
+ */
 export const CAIRO_AREA_PRESETS: AreaPreset[] = [
-  { id: 'new-cairo', label: 'New Cairo / Fifth Settlement', latitude: 30.0074, longitude: 31.4913 },
+  { id: 'new-cairo', label: 'New Cairo', latitude: 30.0074, longitude: 31.4913 },
   { id: 'nasr-city', label: 'Nasr City', latitude: 30.0511, longitude: 31.3656 },
   { id: 'maadi', label: 'Maadi', latitude: 29.9602, longitude: 31.2569 },
   { id: 'zamalek', label: 'Zamalek', latitude: 30.0609, longitude: 31.2197 },
   { id: 'heliopolis', label: 'Heliopolis', latitude: 30.0911, longitude: 31.3227 },
   { id: 'sheikh-zayed', label: 'Sheikh Zayed', latitude: 30.0444, longitude: 30.9763 },
+  { id: '6th-of-october', label: '6th of October', latitude: 29.9381, longitude: 30.9136 },
+  { id: 'downtown', label: 'Downtown Cairo', latitude: 30.0444, longitude: 31.2357 },
+  { id: 'mohandessin', label: 'Mohandessin', latitude: 30.0561, longitude: 31.2003 },
+  { id: 'dokki', label: 'Dokki', latitude: 30.0385, longitude: 31.2123 },
 ];
 
 export interface DeviceCoordinatesResult {
@@ -60,7 +78,7 @@ export async function getCurrentDeviceCoordinates(): Promise<DeviceCoordinatesRe
     const permission = await Location.requestForegroundPermissionsAsync();
     if (permission.status !== 'granted') {
       return fallbackCoordinates(
-        'Location permission was denied, so we placed the pin in central Cairo. Move it to your address.',
+        'Location permission was denied. Please pick your area and type your address instead.',
       );
     }
 
@@ -78,7 +96,7 @@ export async function getCurrentDeviceCoordinates(): Promise<DeviceCoordinatesRe
   } catch {
     const where = Platform.OS === 'web' ? 'your browser' : 'your device';
     return fallbackCoordinates(
-      `We couldn’t read GPS from ${where}, so we placed the pin in central Cairo. Move it to your address.`,
+      `We couldn’t read GPS from ${where}. Please pick your area and type your address instead.`,
     );
   }
 }
@@ -88,10 +106,17 @@ interface GoogleAddressComponent {
   types: string[];
 }
 
+interface GoogleGeocodeResult {
+  formatted_address: string;
+  address_components: GoogleAddressComponent[];
+  /** Only forward geocoding reads this. */
+  geometry?: { location?: { lat: number; lng: number } };
+}
+
 interface GoogleGeocodeResponse {
   status: string;
   error_message?: string;
-  results: { formatted_address: string; address_components: GoogleAddressComponent[] }[];
+  results: GoogleGeocodeResult[];
 }
 
 async function reverseGeocodeWithGoogle(
@@ -160,6 +185,17 @@ function nearestPreset(latitude: number, longitude: number): AreaPreset {
   });
 }
 
+/**
+ * Picks the city from our list that matches a geocoding result, so "Use my
+ * current location" can fill the City picker. Tries the names Google or the
+ * device gave first, then falls back to the closest area on the map.
+ */
+export function matchDeliveryCity(place: DeliveryLocation): string {
+  const text = [place.area, place.city, place.formattedAddress].filter(Boolean).join(' ').toLowerCase();
+  const byName = DELIVERY_CITIES.find((city) => text.includes(city.toLowerCase()));
+  return byName ?? nearestPreset(place.latitude, place.longitude).label;
+}
+
 function coordinateFallback(latitude: number, longitude: number): DeliveryLocation {
   const area = nearestPreset(latitude, longitude).label;
   return {
@@ -198,4 +234,91 @@ export async function reverseGeocodeCoordinates(latitude: number, longitude: num
   }
 
   return coordinateFallback(latitude, longitude);
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Forward geocoding: typed address -> coordinates                     */
+/* ------------------------------------------------------------------ */
+
+/** True when a Google Maps key is present in .env, so the UI can say why the map is flat. */
+export const hasGoogleMapsKey = Boolean(process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY);
+
+async function geocodeWithGoogle(queryText: string, apiKey: string): Promise<DeliveryLocation | null> {
+  const url =
+    'https://maps.googleapis.com/maps/api/geocode/json' +
+    `?address=${encodeURIComponent(queryText)}&region=eg&key=${apiKey}`;
+
+  const response = await withTimeout(fetch(url), GEOCODE_TIMEOUT_MS, 'Google geocoding timed out');
+  if (!response.ok) {
+    throw new Error(`Google geocoding failed with HTTP ${response.status}`);
+  }
+
+  const data = (await response.json()) as GoogleGeocodeResponse;
+  if (data.status !== 'OK' || data.results.length === 0) {
+    return null;
+  }
+
+  const best = data.results[0];
+  const point = best.geometry?.location;
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) {
+    return null;
+  }
+
+  const find = (...types: string[]) =>
+    best.address_components.find((component) => types.some((type) => component.types.includes(type)))?.long_name;
+
+  return {
+    latitude: point.lat,
+    longitude: point.lng,
+    formattedAddress: best.formatted_address,
+    street: find('route'),
+    area: find('sublocality', 'sublocality_level_1', 'neighborhood', 'administrative_area_level_2'),
+    city: find('locality', 'administrative_area_level_1'),
+  };
+}
+
+async function geocodeWithDevice(queryText: string): Promise<DeliveryLocation | null> {
+  const [point] = await withTimeout(
+    Location.geocodeAsync(queryText),
+    GEOCODE_TIMEOUT_MS,
+    'Device geocoding timed out',
+  );
+  if (!point || !Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) {
+    return null;
+  }
+  return { latitude: point.latitude, longitude: point.longitude, formattedAddress: queryText };
+}
+
+/**
+ * Turns the typed delivery address into coordinates for the map and the order.
+ *
+ * Returns null instead of throwing: a customer must still be able to order when
+ * Geocoding is down or the address is unusual. The typed address is what gets
+ * delivered; the coordinates are an extra for the courier's map.
+ */
+export async function geocodeAddress(address: DeliveryAddress): Promise<DeliveryLocation | null> {
+  const queryText = [formatDeliveryAddress(address), 'Egypt'].filter(Boolean).join(', ');
+  if (queryText.trim().length < 5) {
+    return null;
+  }
+
+  const apiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+  if (apiKey) {
+    try {
+      const googleResult = await geocodeWithGoogle(queryText, apiKey);
+      if (googleResult) return googleResult;
+    } catch (error) {
+      console.warn('[locationService] Google geocoding unavailable, falling back.', error);
+    }
+  }
+
+  try {
+    const deviceResult = await geocodeWithDevice(queryText);
+    if (deviceResult) return deviceResult;
+  } catch {
+    // Not available on web or offline; the order still goes through without coordinates.
+  }
+
+  return null;
 }

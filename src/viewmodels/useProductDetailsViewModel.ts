@@ -88,6 +88,7 @@ export function useProductDetailsViewModel(id: string | undefined) {
       price: size!.price,
       stock: maxQuantityFor(p!, MAX_QUANTITY), // the stack never lets you add more than is left
       quantity: 1,
+      category: p!.category, // Saif (Phase 2): needed for the combo bonus
     });
     haptics.success();
     setFeedback({

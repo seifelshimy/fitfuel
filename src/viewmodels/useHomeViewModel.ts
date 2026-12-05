@@ -93,6 +93,7 @@ export function useHomeViewModel() {
       price: size.price,
       stock: maxQuantityFor(p, MAX_QUANTITY),
       quantity: 1,
+      category: p.category, // Saif (Phase 2): needed for the combo bonus
     });
     showToast('success', `Added ${p.name} (${flavor}, ${size.label}) to your stack.`);
   };

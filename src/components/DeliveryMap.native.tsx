@@ -30,7 +30,7 @@ class MapErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
       return (
         <View style={styles.unavailable}>
           <Text style={typography.caption}>
-            The interactive map isn’t available in this build. Use the selector below to place your pin.
+            The map isn’t available in this build. Your typed address will still be used for the delivery.
           </Text>
         </View>
       );
@@ -65,7 +65,7 @@ function InteractiveMap({ coordinate, fallbackCenter, onSelectCoordinate }: Deli
           <Marker
             coordinate={coordinate}
             draggable
-            pinColor={colors.ink}
+            pinColor={colors.accent}
             onDragEnd={(event) => {
               const { latitude, longitude } = event.nativeEvent.coordinate;
               onSelectCoordinate(latitude, longitude);
@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: spacing.sm,
     alignSelf: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   hintText: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.surface,
+    color: colors.accentInk,
   },
   unavailable: {
     borderRadius: radius.lg,
