@@ -39,7 +39,8 @@ const FIELDS: Array<{
   placeholder: string;
   keyboardType: KeyboardTypeOptions;
 }> = [
-  { key: 'fullName', label: 'Full name', placeholder: 'Mohamed Salim', keyboardType: 'default' },
+  // Edited by Seif Elshimy (Phase 2): placeholder was a real person's name.
+  { key: 'fullName', label: 'Full name', placeholder: 'Your name', keyboardType: 'default' },
   { key: 'age', label: 'Age', placeholder: '21', keyboardType: 'number-pad' },
   { key: 'weightKg', label: 'Weight (kg)', placeholder: '78', keyboardType: 'decimal-pad' },
   { key: 'heightCm', label: 'Height (cm)', placeholder: '178', keyboardType: 'decimal-pad' },

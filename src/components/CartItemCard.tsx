@@ -9,6 +9,7 @@ import type { CartItem } from '@/models/order';
 import { categoryAccent, colors, fonts, spacing, typography } from '@/theme';
 import { formatPrice } from '@/utils/format';
 import { PixelCard } from './PixelCard';
+import { ProductThumb } from './ProductThumb';
 import { Tag } from './Tag';
 
 /** Ahmed's "Only X left" rule: stock of 1-5 counts as low. */
@@ -33,7 +34,8 @@ export function CartItemCard({ item, onIncrease, onDecrease, onRemove }: Props) 
           {item.imageUrl ? (
             <Image source={{ uri: item.imageUrl }} style={styles.image} accessibilityIgnoresInvertColors />
           ) : (
-            <Ionicons name="barbell-outline" size={26} color={accent} />
+            // Edited by Seif Elshimy (Phase 2): the shared pixel tub, like every other product picture.
+            <ProductThumb product={{ brand: item.brand, inStock: true, category: item.category }} size={68} />
           )}
         </View>
 

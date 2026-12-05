@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     left: OFFSET,
     right: 0,
     bottom: 0,
-    backgroundColor: "#000000",
+    backgroundColor: colors.shadow,
   },
   button: {
     minHeight: 50,

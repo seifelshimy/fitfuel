@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
     top: -12,
     width: BUTTON,
     height: BUTTON,
-    backgroundColor: "#000000",
+    backgroundColor: colors.shadow,
     marginLeft: 8,
   },
   scanButton: {

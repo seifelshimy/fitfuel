@@ -10,7 +10,7 @@ Course project for Mobile Application Development (25CSCI38H).
 | Ahmed Mohamed | 234808 | `ahmed_234808` | Home, Product details, Search & filter, plus the shared project base |
 | Mohamed Salim | 245657 | `mohamed_245657` | Fitness profile, Goals & recommendations, Barcode scanner |
 | Saif Nasr | 242769 | `saif_242769` | Cart, Checkout, Orders |
-| Seif Elshimy | 221856 | `seifelshimy_221856` | Wishlist & reviews, Reminders, Admin panel |
+| Seif Elshimy | 221856 | `seifelshimy_221856` | Wishlist & reviews, Daily quests (Reminders), Control room (Admin), plus the Phase 2 GUI base, login and Firebase |
 
 Each member works on their own branch. Work reaches `develop` through pull requests, and `develop` is merged into `main` at the end of each phase.
 
@@ -26,7 +26,7 @@ npx expo start           # scan the QR code with Expo Go, or press w for web
 | --- | --- |
 | `npx expo start` | Start the dev server (Expo Go, Android, iOS, web) |
 | `npm run typecheck` | Type check (`tsc --noEmit`) |
-| `npm test` | Run all 90 unit tests (`jest`) |
+| `npm test` | Run all unit tests (`jest`, 226 at the end of Phase 2) |
 
 Never commit `.env`. It is in `.gitignore`; commit `.env.example` instead.
 
@@ -198,3 +198,38 @@ Saif's two test files hold 90 unit tests (config in `jest.config.js`):
 ### Git workflow
 
 Work is committed on the `saif_242769` branch from Saif's own GitHub account, then merged into `develop` through a pull request.
+
+## Seif Elshimy
+
+### Screens
+
+| Screen | File | Reached from |
+| --- | --- | --- |
+| Wishlist | `src/app/(tabs)/wishlist.tsx` | Me hub, and the ♡ on Product details |
+| Write a review | `src/app/review/[productId].tsx` | Product details and Wishlist |
+| Daily quests (Phase 1: Reminders) | `src/app/(tabs)/reminders.tsx` | Me hub, or tapping a quest notification |
+| Control room (Phase 1: Admin panel) | `src/app/(tabs)/admin.tsx` | **Control** tab, admin accounts only |
+| Log in / Sign up | `src/app/(auth)/login.tsx`, `sign-up.tsx` | Guest header, Me hub, or any login-only screen |
+| Me hub | `src/app/(tabs)/me.tsx` | **Me** tab |
+| Loading screen | `src/components/LoadingScreen.tsx` | App start |
+
+### Phase 2: GUI base (used by every screen)
+
+- Theme in `src/theme/index.ts`: colours, fonts (Pixelify Sans, Space Grotesk, JetBrains Mono), spacing and typography. **No screen hard-codes a colour.**
+- Shared components: `PixelCard`, `PixelBar`, `Tag`, `PrimaryButton`, `Chip`, `FormField`, `ScreenHeader` (back button), `SectionHeader`, `StateViews`, and `ProductThumb` (the pixel-art supplement tub used for every product picture).
+- 5-tab navigation (Home, Search, raised Scan, Stack, Me). Other screens are hidden tabs opened from the Me hub; `backBehavior="history"` makes the back button return to the previous screen.
+- Haptics helper in `src/utils/haptics.ts`.
+
+### Phase 2: features
+
+- **Login:** Firebase email/password (`authService.ts`, `AuthContext.tsx`). Guests can browse; checkout, orders, profile, recommendations, wishlist, quests and reviews need login. The role (`customer` / `admin`) is stored in `users/{uid}`.
+- **Security rules:** `firestore.rules`. Users can only change their own data; only admins write products and order status.
+- **Control room:** Products, Orders, Stock and Tools tabs, saved in Firestore (`adminService.ts`). Seeds the starting products the first time an admin opens it.
+- **Daily quests:** streak, XP and levels (`utils/quests.ts`), add a streak (today) or a quest (repeating), undo, a today progress bar, and local notifications with `expo-notifications` that open the screen when tapped (`notificationService.ts`). Saved per account with AsyncStorage.
+- **Reviews:** Firestore, one per user per product (document id `productId_uid`).
+- **Wishlist:** AsyncStorage, one list per account.
+
+### Tests
+
+`__tests__/authValidation.test.ts`, `loot.test.ts`, `stock.test.ts`, `quests.test.ts` (streak, XP, undo, reconcile).
+

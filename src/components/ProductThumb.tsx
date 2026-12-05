@@ -3,7 +3,8 @@
 // white lid, jar in the category colour, dark label window with two gold squares,
 // a light strip on the left and a hard black shadow. Built only from Views on a
 // 16 x 16 pixel grid, so it needs no image files and stays sharp at any size.
-// Same props as before (product, size), so no screen has to change.
+// Same props as before (product, size), so no screen has to change. Phase 2: also
+// takes a cart line (brand, inStock, optional category), so the Stack shows the tub too.
 // Requested by Ahmed Mohamed; this version is Seif's.
 
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
@@ -23,9 +24,12 @@ const SHADOW_OFFSET = 1;
 
 type Rect = [x: number, y: number, w: number, h: number];
 
-export function ProductThumb({ product, size }: { product: Product; size: number }) {
-  const accent = categoryAccent[product.category] ?? colors.violet;
-  const tile = categoryColors[product.category] ?? colors.surfaceMuted;
+/** What the drawing needs: a full Product works, and so does a cart line (no category on old carts). */
+export type ThumbProduct = Pick<Product, 'brand' | 'inStock'> & { category?: Product['category'] };
+
+export function ProductThumb({ product, size }: { product: ThumbProduct; size: number }) {
+  const accent = (product.category && categoryAccent[product.category]) || colors.violet;
+  const tile = (product.category && categoryColors[product.category]) || colors.surfaceMuted;
   const showBrand = size >= 120;
 
   // On big pictures the tub moves up a little to leave room for the brand name.
