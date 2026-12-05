@@ -44,6 +44,15 @@ export const colors = {
   successSoft: "#0F2A26",
   warning: "#FF9F43",
   star: "#FFC24B",
+  pink: "#FF5FA2", // wishlist hearts
+  shadow: "#000000", // hard pixel shadows
+  white: "#FFFFFF",
+  consoleBg: "#08070E", // Control room background
+  consoleSurface: "#110F1B", // Control room rows and tiles
+  // Loading screen shaker
+  shakerLid: "#7C4FE6",
+  shakerOutline: "#3B3458",
+  shakerFoam: "#E4FF8A",
 } as const;
 
 // Each category is a "rarity" with its own colour: borders, tags and stat bars use categoryAccent,

@@ -7,6 +7,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { Reminder } from '@/models/reminder';
+import { colors } from '@/theme';
 import { notificationWeekday, parseTime } from '@/utils/quests';
 
 export type NotificationStatus = 'on' | 'denied' | 'unsupported';
@@ -35,7 +36,7 @@ async function ensurePermission(): Promise<boolean> {
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
       name: 'Daily quests',
       importance: Notifications.AndroidImportance.HIGH,
-      lightColor: '#C6F432',
+      lightColor: colors.accent,
     });
   }
   const current = await Notifications.getPermissionsAsync();

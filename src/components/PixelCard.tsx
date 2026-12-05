@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
     left: OFFSET,
     right: 0,
     bottom: 0,
-    backgroundColor: "#000000",
+    backgroundColor: colors.shadow,
   },
   card: { borderWidth: 2, overflow: "hidden" },
   padded: { padding: spacing.md },

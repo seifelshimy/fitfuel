@@ -111,7 +111,7 @@ export function useMeViewModel() {
           title: 'Wishlist',
           subtitle: `${plural(wishlistIds.length, 'saved item')}`,
           icon: 'heart-outline',
-          color: '#FF5FA2',
+          color: colors.pink,
           href: '/wishlist',
         },
         {

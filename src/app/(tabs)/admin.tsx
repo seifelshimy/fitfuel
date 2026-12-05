@@ -539,7 +539,7 @@ function ProductForm({ vm }: { vm: AdminViewModel }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#08070E' },
+  screen: { flex: 1, backgroundColor: colors.consoleBg },
   mono: { fontFamily: fonts.mono, color: colors.ink },
   header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm, gap: spacing.xs },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -554,7 +554,7 @@ const styles = StyleSheet.create({
   errorBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginBottom: spacing.sm, padding: spacing.md, borderWidth: 1, borderColor: colors.danger, backgroundColor: colors.dangerSoft },
   errorBannerText: { flex: 1, fontFamily: fonts.mono, fontSize: 12, color: colors.ink },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl * 2, gap: spacing.md },
-  row: { borderWidth: 1, borderColor: colors.border, borderLeftWidth: 4, backgroundColor: '#110F1B', padding: spacing.md, gap: spacing.sm },
+  row: { borderWidth: 1, borderColor: colors.border, borderLeftWidth: 4, backgroundColor: colors.consoleSurface, padding: spacing.md, gap: spacing.sm },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   rowBody: { flex: 1, gap: 2 },
   rowTitle: { fontFamily: fonts.monoBold, fontSize: 14, color: colors.ink },
@@ -574,7 +574,7 @@ const styles = StyleSheet.create({
   stockEdit: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   stockInput: { width: 70, height: 40, borderWidth: 2, borderColor: colors.accent, color: colors.ink, fontFamily: fonts.monoBold, fontSize: 16, textAlign: 'center' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  tile: { flexGrow: 1, flexBasis: '45%', borderWidth: 1, borderColor: colors.border, backgroundColor: '#110F1B', padding: spacing.md, gap: spacing.xs },
+  tile: { flexGrow: 1, flexBasis: '45%', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.consoleSurface, padding: spacing.md, gap: spacing.xs },
   tileLabel: { fontFamily: fonts.mono, fontSize: 10, color: colors.muted },
   tileValue: { fontFamily: fonts.monoBold, fontSize: 24 },
   toolsHeading: { marginTop: spacing.lg },
